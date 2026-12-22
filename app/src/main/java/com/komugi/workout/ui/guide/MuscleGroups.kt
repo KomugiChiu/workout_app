@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.ExerciseEntity
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.ExerciseMeta
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.isFullBodyExercise
 import com.komugi.workout.ui.components.muscleGroupLabel
@@ -129,7 +129,7 @@ fun MuscleGroupsScreen(
                 ) {
                     if (keyword.isBlank()) {
                         item {
-                            Card(
+                            LedgerCard(
                                 onClick = onOpenAtlas,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -171,7 +171,7 @@ private fun MuscleGroupCard(
 ) {
     var expanded by remember(group) { mutableStateOf(false) }
     val isExpanded = expanded || forceExpanded
-    Card(
+    LedgerCard(
         onClick = { expanded = !expanded },
         modifier = modifier.fillMaxWidth()
     ) {

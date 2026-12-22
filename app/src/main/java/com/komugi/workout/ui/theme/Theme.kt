@@ -1,9 +1,11 @@
 package com.komugi.workout.ui.theme
 
 import android.content.Context
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Typography
@@ -13,10 +15,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+// ── Ledger brand constants（與課程帳本 class_calendar 相同的視覺底盤） ──────────
+val LedgerInk = Color(0xFF161A1E)
+val LedgerPaper = Color(0xFFEEF1F0)
+val LedgerLemon = Color(0xFFB8E62E)
+
+/** 深色模式的強邊框色（class_calendar DarkPalette.line）。 */
+val LedgerLineDark = Color(0xFF3D4A54)
+
+/** 深色模式的弱分隔線色（class_calendar DarkPalette.lineSoft）。 */
+val LedgerLineSoftDark = Color(0xFF2C363E)
+
+/** 深色模式的 hard shadow 色（class_calendar DarkPalette.shadow）。 */
+val LedgerShadowDark = Color(0xFF07090B)
 
 enum class AppTheme(
     val id: String,
@@ -24,9 +40,9 @@ enum class AppTheme(
     val description: String,
     val previewColor: Color
 ) {
-    FOREST("forest", "森林綠", "沉穩、專注", Color(0xFF2E7D32)),
-    OCEAN("ocean", "海洋藍", "清爽、冷靜", Color(0xFF1565C0)),
-    SUNSET("sunset", "暖陽橘", "活力、溫暖", Color(0xFFC2410C));
+    FOREST("forest", "森林綠", "沉穩、專注", Color(0xFF5F8F3E)),
+    OCEAN("ocean", "海洋藍", "清爽、冷靜", Color(0xFF3E7CB1)),
+    SUNSET("sunset", "暖陽橘", "活力、溫暖", Color(0xFFE86A2C));
 
     companion object {
         fun fromId(id: String?): AppTheme =
@@ -73,112 +89,166 @@ class ThemeManager(context: Context) {
     }
 }
 
-private val ForestLight = lightColorScheme(
-    primary = Color(0xFF2E7D32),
+/**
+ * 三種主題共用課程帳本的 ledger 底盤（Paper 底、白卡面、Ink 文字、
+ * Lemon 強調），差異只在 secondary / tertiary accent，
+ * 取自 class_calendar 的 course colors。
+ */
+private fun ledgerLightScheme(
+    secondary: Color,
+    onSecondary: Color,
+    secondaryContainer: Color,
+    onSecondaryContainer: Color,
+    tertiary: Color,
+    onTertiary: Color,
+    tertiaryContainer: Color,
+    onTertiaryContainer: Color
+): ColorScheme = lightColorScheme(
+    primary = LedgerInk,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFB7F0B9),
-    onPrimaryContainer = Color(0xFF002106),
-    secondary = Color(0xFF52634F),
+    primaryContainer = LedgerLemon,
+    onPrimaryContainer = LedgerInk,
+    inversePrimary = LedgerLemon,
+    secondary = secondary,
+    onSecondary = onSecondary,
+    secondaryContainer = secondaryContainer,
+    onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary,
+    onTertiary = onTertiary,
+    tertiaryContainer = tertiaryContainer,
+    onTertiaryContainer = onTertiaryContainer,
+    background = LedgerPaper,
+    onBackground = LedgerInk,
+    surface = Color.White,
+    onSurface = LedgerInk,
+    surfaceVariant = Color(0xFFE3E9E8),
+    onSurfaceVariant = Color(0xFF48525A),
+    surfaceTint = LedgerInk,
+    inverseSurface = LedgerInk,
+    inverseOnSurface = LedgerPaper,
+    error = Color(0xFFC62828),
+    onError = Color.White,
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    outline = Color(0xFF7C888F),
+    outlineVariant = Color(0xFFC9D1D0),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color.White,
+    surfaceDim = Color(0xFFDDE4E3),
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFF1F4F3),
+    surfaceContainerLow = Color(0xFFF6F8F7),
+    surfaceContainerLowest = Color.White
+)
+
+private fun ledgerDarkScheme(
+    secondary: Color,
+    secondaryContainer: Color,
+    onSecondaryContainer: Color,
+    tertiary: Color,
+    tertiaryContainer: Color,
+    onTertiaryContainer: Color
+): ColorScheme = darkColorScheme(
+    primary = LedgerLemon,
+    onPrimary = LedgerInk,
+    primaryContainer = LedgerLemon,
+    onPrimaryContainer = LedgerInk,
+    inversePrimary = LedgerInk,
+    secondary = secondary,
+    onSecondary = LedgerInk,
+    secondaryContainer = secondaryContainer,
+    onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary,
+    onTertiary = LedgerInk,
+    tertiaryContainer = tertiaryContainer,
+    onTertiaryContainer = onTertiaryContainer,
+    background = LedgerInk,
+    onBackground = LedgerPaper,
+    surface = Color(0xFF1D242A),
+    onSurface = LedgerPaper,
+    surfaceVariant = Color(0xFF262F36),
+    onSurfaceVariant = Color(0xFFB4C0C7),
+    surfaceTint = LedgerLemon,
+    inverseSurface = LedgerPaper,
+    inverseOnSurface = LedgerInk,
+    error = Color(0xFFFF6B60),
+    onError = LedgerInk,
+    errorContainer = Color(0xFF5A1A14),
+    onErrorContainer = Color(0xFFFFDAD5),
+    outline = Color(0xFF7D8C96),
+    outlineVariant = Color(0xFF3A464F),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF2A333B),
+    surfaceDim = LedgerInk,
+    surfaceContainer = Color(0xFF1D242A),
+    surfaceContainerHigh = Color(0xFF222A31),
+    surfaceContainerHighest = Color(0xFF2A333B),
+    surfaceContainerLow = Color(0xFF1A2025),
+    surfaceContainerLowest = Color(0xFF101418)
+)
+
+// FOREST：olive + teal
+private val ForestLight = ledgerLightScheme(
+    secondary = Color(0xFF5F8F3E),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD5E8D0),
-    onSecondaryContainer = Color(0xFF101F10),
-    tertiary = Color(0xFF38656A),
-    background = Color(0xFFFBFDF7),
-    onBackground = Color(0xFF191D17),
-    surface = Color(0xFFFBFDF7),
-    onSurface = Color(0xFF191D17),
-    surfaceVariant = Color(0xFFDEE5D9),
-    onSurfaceVariant = Color(0xFF424940)
+    secondaryContainer = Color(0xFFDDE9D0),
+    onSecondaryContainer = Color(0xFF1E3310),
+    tertiary = Color(0xFF0E9594),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCDECEA),
+    onTertiaryContainer = Color(0xFF003736)
 )
 
-private val OceanLight = lightColorScheme(
-    primary = Color(0xFF1565C0),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E3FF),
-    onPrimaryContainer = Color(0xFF001B3F),
-    secondary = Color(0xFF4A6274),
+private val ForestDark = ledgerDarkScheme(
+    secondary = Color(0xFF9CC47A),
+    secondaryContainer = Color(0xFF2E4423),
+    onSecondaryContainer = Color(0xFFDDE9D0),
+    tertiary = Color(0xFF45BDBB),
+    tertiaryContainer = Color(0xFF0B3D3C),
+    onTertiaryContainer = Color(0xFFCDECEA)
+)
+
+// OCEAN：steel blue + teal
+private val OceanLight = ledgerLightScheme(
+    secondary = Color(0xFF3E7CB1),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCDE5F8),
-    onSecondaryContainer = Color(0xFF051F2E),
-    tertiary = Color(0xFF00696E),
-    background = Color(0xFFF8F9FF),
-    onBackground = Color(0xFF191C20),
-    surface = Color(0xFFF8F9FF),
-    onSurface = Color(0xFF191C20),
-    surfaceVariant = Color(0xFFDEE3EB),
-    onSurfaceVariant = Color(0xFF42474E)
+    secondaryContainer = Color(0xFFD6E6F2),
+    onSecondaryContainer = Color(0xFF0E2E47),
+    tertiary = Color(0xFF0E9594),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCDECEA),
+    onTertiaryContainer = Color(0xFF003736)
 )
 
-private val SunsetLight = lightColorScheme(
-    primary = Color(0xFFC2410C),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFDBC8),
-    onPrimaryContainer = Color(0xFF3A0B00),
-    secondary = Color(0xFF77574A),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDBCC),
-    onSecondaryContainer = Color(0xFF2C150C),
-    tertiary = Color(0xFF6C5D2F),
-    background = Color(0xFFFFF8F5),
-    onBackground = Color(0xFF221A16),
-    surface = Color(0xFFFFF8F5),
-    onSurface = Color(0xFF221A16),
-    surfaceVariant = Color(0xFFF5DED5),
-    onSurfaceVariant = Color(0xFF53433C)
+private val OceanDark = ledgerDarkScheme(
+    secondary = Color(0xFF7FB0D9),
+    secondaryContainer = Color(0xFF1E3A52),
+    onSecondaryContainer = Color(0xFFD6E6F2),
+    tertiary = Color(0xFF45BDBB),
+    tertiaryContainer = Color(0xFF0B3D3C),
+    onTertiaryContainer = Color(0xFFCDECEA)
 )
 
-private val ForestDark = darkColorScheme(
-    primary = Color(0xFF9CD49F),
-    onPrimary = Color(0xFF00390B),
-    primaryContainer = Color(0xFF1B5E20),
-    onPrimaryContainer = Color(0xFFB7F0B9),
-    secondary = Color(0xFFB9CCB4),
-    onSecondary = Color(0xFF243424),
-    secondaryContainer = Color(0xFF3A4B39),
-    onSecondaryContainer = Color(0xFFD5E8D0),
-    tertiary = Color(0xFF9FCDD2),
-    background = Color(0xFF11140F),
-    onBackground = Color(0xFFE1E4DB),
-    surface = Color(0xFF11140F),
-    onSurface = Color(0xFFE1E4DB),
-    surfaceVariant = Color(0xFF424940),
-    onSurfaceVariant = Color(0xFFC2C9BD)
+// SUNSET：burnt orange + ochre
+private val SunsetLight = ledgerLightScheme(
+    secondary = Color(0xFFE86A2C),
+    onSecondary = LedgerInk,
+    secondaryContainer = Color(0xFFFBE0D0),
+    onSecondaryContainer = Color(0xFF5A2408),
+    tertiary = Color(0xFFC9971C),
+    onTertiary = LedgerInk,
+    tertiaryContainer = Color(0xFFF3E5BE),
+    onTertiaryContainer = Color(0xFF4A3806)
 )
 
-private val OceanDark = darkColorScheme(
-    primary = Color(0xFFA9C7FF),
-    onPrimary = Color(0xFF003062),
-    primaryContainer = Color(0xFF00468B),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    secondary = Color(0xFFB1CADD),
-    onSecondary = Color(0xFF1C3344),
-    secondaryContainer = Color(0xFF334A5C),
-    onSecondaryContainer = Color(0xFFCDE5F8),
-    tertiary = Color(0xFF82D3D8),
-    background = Color(0xFF111318),
-    onBackground = Color(0xFFE2E2E9),
-    surface = Color(0xFF111318),
-    onSurface = Color(0xFFE2E2E9),
-    surfaceVariant = Color(0xFF42474E),
-    onSurfaceVariant = Color(0xFFC2C7CF)
-)
-
-private val SunsetDark = darkColorScheme(
-    primary = Color(0xFFFFB695),
-    onPrimary = Color(0xFF5F1600),
-    primaryContainer = Color(0xFF8D2F0B),
-    onPrimaryContainer = Color(0xFFFFDBC8),
-    secondary = Color(0xFFE7BEB0),
-    onSecondary = Color(0xFF442A20),
-    secondaryContainer = Color(0xFF5D4035),
-    onSecondaryContainer = Color(0xFFFFDBCC),
-    tertiary = Color(0xFFD8C58D),
-    background = Color(0xFF1A120E),
-    onBackground = Color(0xFFF0E0D9),
-    surface = Color(0xFF1A120E),
-    onSurface = Color(0xFFF0E0D9),
-    surfaceVariant = Color(0xFF53433C),
-    onSurfaceVariant = Color(0xFFD8C2B8)
+private val SunsetDark = ledgerDarkScheme(
+    secondary = Color(0xFFF08A4B),
+    secondaryContainer = Color(0xFF5A2E14),
+    onSecondaryContainer = Color(0xFFFBE0D0),
+    tertiary = Color(0xFFE3BC55),
+    tertiaryContainer = Color(0xFF4A3A10),
+    onTertiaryContainer = Color(0xFFF3E5BE)
 )
 
 fun appColorScheme(appTheme: AppTheme, darkTheme: Boolean): ColorScheme =
@@ -188,29 +258,27 @@ fun appColorScheme(appTheme: AppTheme, darkTheme: Boolean): ColorScheme =
         AppTheme.SUNSET -> if (darkTheme) SunsetDark else SunsetLight
     }
 
+/** 課程帳本的形狀系統：Stamp 3 / Control 5 / Card 8 / large 12 / extraLarge 16。 */
+private val LedgerShapes = Shapes(
+    extraSmall = RoundedCornerShape(3.dp),
+    small = RoundedCornerShape(5.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(16.dp)
+)
+
 /**
- * 全域 TopAppBar 配色：淺色用 primary，深色用 primaryContainer，
- * 讓頂部標題列與主題色一致。
+ * 全域 TopAppBar 配色：課程帳本的 Ink header，淺色／深色皆然，
+ * 文字用 Paper。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun komugiTopAppBarColors(): TopAppBarColors {
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val container = if (darkTheme) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
-    val content = if (darkTheme) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onPrimary
-    }
     return TopAppBarDefaults.topAppBarColors(
-        containerColor = container,
-        titleContentColor = content,
-        navigationIconContentColor = content,
-        actionIconContentColor = content
+        containerColor = LedgerInk,
+        titleContentColor = LedgerPaper,
+        navigationIconContentColor = LedgerPaper,
+        actionIconContentColor = LedgerPaper
     )
 }
 
@@ -224,6 +292,7 @@ fun KomugiTheme(
         MaterialTheme(
             colorScheme = appColorScheme(appTheme, darkTheme),
             typography = Typography(),
+            shapes = LedgerShapes,
             content = content
         )
     }

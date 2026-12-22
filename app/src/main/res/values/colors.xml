@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#2E7D32</color>
-    <color name="primary_dark">#1B5E20</color>
+    <!-- 課程帳本 ledger 配色 -->
+    <color name="ink">#161A1E</color>
+    <color name="paper">#EEF1F0</color>
+    <color name="lemon">#B8E62E</color>
     <color name="white">#FFFFFF</color>
-    <color name="ic_launcher_background">#1B5E20</color>
+    <color name="ic_launcher_background">#161A1E</color>
 </resources>

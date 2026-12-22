@@ -4,6 +4,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -48,7 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerStampShape
 import com.komugi.workout.ui.theme.AppTheme
+import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.ThemeManager
 import com.komugi.workout.ui.theme.ThemeMode
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
@@ -126,7 +129,7 @@ fun SettingsScreen(
 
             items(AppTheme.entries.size) { index ->
                 val theme = AppTheme.entries[index]
-                Card(
+                LedgerCard(
                     onClick = { themeManager.setTheme(theme) },
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -137,7 +140,7 @@ fun SettingsScreen(
                         Box(
                             Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
+                                .clip(LedgerStampShape)
                                 .background(theme.previewColor)
                         )
                         Spacer(Modifier.width(14.dp))
@@ -201,7 +204,9 @@ fun SettingsScreen(
                         onClick = {
                             exportLauncher.launch("komugi-backup-${LocalDate.now()}.json")
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = LedgerControlShape,
+                        border = BorderStroke(1.5.dp, LedgerInk)
                     ) {
                         Text("匯出備份")
                     }
@@ -211,7 +216,8 @@ fun SettingsScreen(
                                 arrayOf("application/json", "text/plain", "application/octet-stream")
                             )
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = LedgerControlShape
                     ) {
                         Text("匯入備份")
                     }

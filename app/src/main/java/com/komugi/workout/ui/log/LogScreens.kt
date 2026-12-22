@@ -2,6 +2,7 @@ package com.komugi.workout.ui.log
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,7 +41,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
@@ -84,6 +84,9 @@ import com.komugi.workout.data.EntryUi
 import com.komugi.workout.data.SessionSummary
 import com.komugi.workout.data.SetEntity
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.TargetParser
 import com.komugi.workout.util.formatEpochDay
@@ -188,7 +191,7 @@ fun LogListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(daySessions, key = { it.session.id }) { summary ->
-                        Card(
+                        LedgerCard(
                             onClick = { onOpenSession(summary.session.id) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -381,6 +384,7 @@ fun LogDetailScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = onOpenAddExercises,
+                shape = LedgerControlShape,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("新增動作") }
             )
@@ -423,7 +427,7 @@ fun LogDetailScreen(
                 ) {
                 item {
                     val noteText = data.session.note?.takeIf { it.isNotBlank() }
-                    Card(
+                    LedgerCard(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { showNoteEditor = true }
                     ) {
@@ -782,7 +786,7 @@ private fun EntryCard(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Card(Modifier.weight(1f)) {
+        LedgerCard(Modifier.weight(1f)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1354,7 +1358,7 @@ private fun LogFixedHeader(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Button(onClick = onStart) { Text("開始 60 秒") }
+                        Button(onClick = onStart, shape = LedgerControlShape, border = BorderStroke(1.5.dp, LedgerInk)) { Text("開始 60 秒") }
                     }
                     }
                 }

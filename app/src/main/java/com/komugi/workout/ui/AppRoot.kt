@@ -1,5 +1,10 @@
 package com.komugi.workout.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -19,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -43,6 +49,9 @@ import com.komugi.workout.ui.log.SessionSummaryScreen
 import com.komugi.workout.ui.menu.MenuDetailScreen
 import com.komugi.workout.ui.menu.MenuListScreen
 import com.komugi.workout.ui.settings.SettingsScreen
+import com.komugi.workout.ui.theme.LedgerInk
+import com.komugi.workout.ui.theme.LedgerLemon
+import com.komugi.workout.ui.theme.LedgerLineSoftDark
 import com.komugi.workout.ui.theme.ThemeManager
 
 private data class Tab(
@@ -70,53 +79,58 @@ fun AppRoot(
 
     Scaffold(
         bottomBar = {
+            // 課程帳本 BottomNav：card 色底欄 + 上方 1.5dp 線，選中為 Lemon。
             val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val barContainer = if (darkTheme) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.primary
-            }
-            val barContent = if (darkTheme) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onPrimary
-            }
-
-            NavigationBar(containerColor = barContainer) {
-                tabs.forEach { tab ->
-                    val selected = when (tab.route) {
-                        "menus" -> route == "menus" || route?.startsWith("menu/") == true
-                        "logs" -> route == "logs" || route?.startsWith("log/") == true ||
-                            route?.startsWith("exercise/") == true
-                        "body" -> route == "body"
-                        "guides" -> route == "guides" || route == "bookplans" ||
-                            route == "guideslist" || route == "muscles" ||
-                            route?.startsWith("guide/") == true ||
-                            route?.startsWith("ref/") == true ||
-                            route == "library" || route?.startsWith("library/") == true
-                        else -> route == "settings"
-                    }
-                    NavigationBarItem(
-                        selected = selected,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = barContent,
-                            selectedTextColor = barContent,
-                            indicatorColor = barContent.copy(alpha = 0.2f),
-                            unselectedIconColor = barContent.copy(alpha = 0.65f),
-                            unselectedTextColor = barContent.copy(alpha = 0.65f)
-                        ),
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.5.dp)
+                        .background(if (darkTheme) LedgerLineSoftDark else LedgerInk)
+                )
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 0.dp
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = when (tab.route) {
+                            "menus" -> route == "menus" || route?.startsWith("menu/") == true
+                            "logs" -> route == "logs" || route?.startsWith("log/") == true ||
+                                route?.startsWith("exercise/") == true
+                            "body" -> route == "body"
+                            "guides" -> route == "guides" || route == "bookplans" ||
+                                route == "guideslist" || route == "muscles" ||
+                                route?.startsWith("guide/") == true ||
+                                route?.startsWith("ref/") == true ||
+                                route == "library" || route?.startsWith("library/") == true
+                            else -> route == "settings"
+                        }
+                        NavigationBarItem(
+                            selected = selected,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = LedgerInk,
+                                selectedTextColor = LedgerInk,
+                                indicatorColor = LedgerLemon,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            onClick = {
+                                navController.navigate(tab.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
-                    )
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.label) },
+                            label = { Text(tab.label) }
+                        )
+                    }
                 }
             }
         }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +49,7 @@ import java.net.URLEncoder
 import com.komugi.workout.data.ExerciseEntity
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.ExerciseMeta
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.muscleGroupLabel
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
@@ -204,7 +204,7 @@ fun ExerciseLibraryScreen(
             }
             if (filtered.isEmpty()) {
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("沒有符合的動作", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
@@ -377,7 +377,7 @@ fun ExerciseLibraryDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -424,7 +424,7 @@ fun ExerciseLibraryDetailScreen(
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth()) {
+                LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("步驟", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
@@ -464,7 +464,7 @@ fun ExerciseLibraryDetailScreen(
             }
             exercise.warning?.takeIf { it.isNotBlank() }?.let { warning ->
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text(
                                 "注意事項",
@@ -494,7 +494,7 @@ fun ExerciseLibraryDetailScreen(
                 }
             } else {
                 items(alternatives, key = { it.id }) { alternative ->
-                    Card(
+                    LedgerCard(
                         onClick = { onOpenExercise(alternative.id) },
                         modifier = Modifier.fillMaxWidth()
                     ) {

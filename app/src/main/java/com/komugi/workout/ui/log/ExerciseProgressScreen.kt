@@ -1,7 +1,6 @@
 package com.komugi.workout.ui.log
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -51,6 +49,7 @@ import com.komugi.workout.data.EntryEntity
 import com.komugi.workout.data.ExerciseEntity
 import com.komugi.workout.data.ExerciseSetRow
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
@@ -205,7 +204,7 @@ fun ExerciseProgressScreen(
             }
             if (sessions.isEmpty()) {
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("還沒有這個動作的訓練紀錄", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
@@ -244,7 +243,7 @@ private fun ExerciseHeaderCard(
 ) {
     val parts = entry.targetParts ?: exercise?.parts
     val meta = listOfNotNull(parts, entry.equipment).joinToString(" · ")
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(entry.name, style = MaterialTheme.typography.headlineSmall)
             if (meta.isNotBlank()) {
@@ -274,7 +273,7 @@ private fun ExerciseStatsCard(
     bestReps: Int,
     pr: Double?
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row {
                 ProgressStat(
@@ -355,7 +354,7 @@ private fun ProgressChartCard(
     onPeriodChange: (ProgressPeriod) -> Unit,
     points: List<ChartPoint>
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
                 "${metric.label}趨勢",
@@ -561,10 +560,9 @@ private fun ProgressChart(points: List<ChartPoint>, metric: ProgressMetric) {
 @Composable
 private fun SessionHistoryCard(session: ExerciseSession, pr: Double?) {
     var expanded by remember(session.sessionId) { mutableStateOf(false) }
-    Card(
-        Modifier
-            .fillMaxWidth()
-            .clickable { expanded = !expanded }
+    LedgerCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { expanded = !expanded }
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {

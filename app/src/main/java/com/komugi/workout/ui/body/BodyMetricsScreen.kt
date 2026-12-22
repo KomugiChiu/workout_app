@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +57,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.BodyMetricEntity
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
@@ -94,6 +95,7 @@ fun BodyMetricsScreen(repository: WorkoutRepository) {
                     editing = null
                     showDialog = true
                 },
+                shape = LedgerControlShape,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("新增紀錄") }
             )
@@ -123,7 +125,7 @@ fun BodyMetricsScreen(repository: WorkoutRepository) {
             }
             if (metrics.isEmpty()) {
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("還沒有身體數據", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
@@ -192,7 +194,7 @@ fun BodyMetricsScreen(repository: WorkoutRepository) {
 @Composable
 private fun LatestBodyCard(metrics: List<BodyMetricEntity>) {
     val latest = metrics.maxByOrNull { it.dateEpochDay }
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             if (latest == null) {
                 Text("最新數據", style = MaterialTheme.typography.titleMedium)
@@ -255,7 +257,7 @@ private fun BodyChartCard(
         }
         .sortedBy { it.first }
 
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -435,7 +437,7 @@ private fun BodyMetricRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically

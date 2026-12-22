@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.EntryEntity
 import com.komugi.workout.data.SessionUi
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.MuscleMap
 import com.komugi.workout.ui.components.muscleGroupLabel
@@ -182,7 +182,7 @@ fun SessionSummaryScreen(
             }
             if (stats.entries.isEmpty()) {
                 item {
-                    Card(Modifier.fillMaxWidth()) {
+                    LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("這筆紀錄還沒有動作", style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
@@ -217,7 +217,7 @@ fun SessionSummaryScreen(
 
 @Composable
 private fun SummaryHero(data: SessionUi, stats: SessionStats) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Row(
             Modifier.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -271,7 +271,7 @@ private fun SummaryHero(data: SessionUi, stats: SessionStats) {
 
 @Composable
 private fun SummaryStatsCard(stats: SessionStats) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row {
                 StatCell(
@@ -337,7 +337,7 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
 @Composable
 private fun MuscleBalanceCard(stats: SessionStats) {
     val total = stats.muscleSets.sumOf { it.second }.coerceAtLeast(1)
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("訓練部位分佈", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(2.dp))
@@ -393,7 +393,7 @@ private fun MuscleBalanceCard(stats: SessionStats) {
 
 @Composable
 private fun EntryProgressCard(entry: EntryProgress, onClick: () -> Unit) {
-    Card(
+    LedgerCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {

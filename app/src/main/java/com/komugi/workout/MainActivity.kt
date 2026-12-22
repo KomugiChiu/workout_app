@@ -13,8 +13,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.komugi.workout.ui.AppRoot
 import com.komugi.workout.ui.theme.KomugiTheme
+import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.ThemeMode
 import com.komugi.workout.ui.theme.appColorScheme
 
@@ -47,14 +49,13 @@ class MainActivity : ComponentActivity() {
             }
 
             SideEffect {
+                // 課程帳本風格：狀態列配合 Ink header，系統導覽列配合 card 色底欄。
                 val scheme = appColorScheme(theme, darkTheme)
-                val barColor = if (darkTheme) {
-                    scheme.primaryContainer
-                } else {
-                    scheme.primary
-                }
-                window.statusBarColor = barColor.toArgb()
-                window.navigationBarColor = barColor.toArgb()
+                window.statusBarColor = LedgerInk.toArgb()
+                window.navigationBarColor = scheme.surface.toArgb()
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = false
+                controller.isAppearanceLightNavigationBars = !darkTheme
             }
 
             KomugiTheme(appTheme = theme, darkTheme = darkTheme) {

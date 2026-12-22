@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.GuideRef
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.MuscleMap
 import com.komugi.workout.ui.components.muscleGroupsIn
@@ -143,7 +143,7 @@ fun GuideListScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(filtered, key = { it.id }) { guide ->
-                        Card(
+                        LedgerCard(
                             onClick = { onOpenGuide(guide) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -358,7 +358,7 @@ private fun MuscleAtlasScreen(
             )
         }
         items(AtlasEntries, key = { it.group.name }) { item ->
-            Card(Modifier.fillMaxWidth()) {
+            LedgerCard(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically

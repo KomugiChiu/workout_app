@@ -1,6 +1,7 @@
 package com.komugi.workout.ui.log
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -60,9 +60,12 @@ import com.komugi.workout.data.NewEntryInput
 import com.komugi.workout.data.NewMenuExerciseInput
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.ExerciseMeta
+import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.muscleGroupLabel
 import com.komugi.workout.ui.components.muscleGroupsIn
+import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import kotlinx.coroutines.launch
 
@@ -195,7 +198,8 @@ fun AddExercisesScreen(
                     if (step == AddStep.CONFIGURE) {
                         OutlinedButton(
                             onClick = { showSaveMenuDialog = true },
-                            enabled = drafts.isNotEmpty()
+                            enabled = drafts.isNotEmpty(),
+                            shape = LedgerControlShape
                         ) {
                             Text("存為菜單")
                         }
@@ -209,7 +213,9 @@ fun AddExercisesScreen(
                             selectedIds.isNotEmpty()
                         } else {
                             drafts.isNotEmpty()
-                        }
+                        },
+                        shape = LedgerControlShape,
+                        border = BorderStroke(1.5.dp, LedgerInk)
                     ) {
                         Text(
                             if (step == AddStep.PICK) {
@@ -388,7 +394,7 @@ private fun ExercisePicker(
         }
         if (exercises.isEmpty()) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("沒有符合的動作", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
@@ -511,7 +517,7 @@ private fun ExerciseConfiguration(
         }
         if (drafts.isEmpty()) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("尚未選擇動作", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
@@ -541,7 +547,7 @@ private fun DraftCard(
     onChange: (ExerciseDraft) -> Unit,
     onRemove: () -> Unit
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {

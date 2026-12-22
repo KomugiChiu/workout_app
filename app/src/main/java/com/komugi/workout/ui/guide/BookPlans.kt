@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.MenuSummary
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 
 /**
@@ -181,7 +181,7 @@ fun BookPlanGroupCard(
     val rows = remember(group, summaries) {
         group.menuIds.mapNotNull { summaries[it] }
     }
-    Card(
+    LedgerCard(
         onClick = { expanded = !expanded },
         modifier = modifier.fillMaxWidth()
     ) {
@@ -303,7 +303,7 @@ private fun DataHubEntry(
     title: String,
     onClick: () -> Unit
 ) {
-    Card(
+    LedgerCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth()
     ) {

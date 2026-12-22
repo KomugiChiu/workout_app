@@ -1,6 +1,7 @@
 package com.komugi.workout.ui.menu
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,8 +67,11 @@ import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.data.resolveExerciseOverrides
 import com.komugi.workout.ui.components.ExerciseMeta
 import com.komugi.workout.ui.components.ExerciseRole
+import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.SlotRecommendations
 import com.komugi.workout.ui.components.SlotRequirement
+import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.TargetParser
 import com.komugi.workout.util.openUrl
@@ -166,7 +169,7 @@ private fun MenuCard(
     template: Boolean,
     onOpenMenu: (String) -> Unit
 ) {
-    Card(
+    LedgerCard(
         onClick = { onOpenMenu(summary.menu.id) },
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -587,7 +590,9 @@ fun MenuDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp)
-                            .height(52.dp)
+                            .height(52.dp),
+                        shape = LedgerControlShape,
+                        border = BorderStroke(1.5.dp, LedgerInk)
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -914,7 +919,7 @@ private fun DaySwitcher(
     onSelectA: () -> Unit,
     onSelectB: () -> Unit
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("今天練哪一天？", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
@@ -943,7 +948,7 @@ private fun TemplateAdjustCard(
     onReset: () -> Unit,
     canReset: Boolean
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text("依今天器材調整", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
@@ -972,7 +977,7 @@ private fun TemplateAdjustCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(onClick = onAutoAdjust, enabled = selected.isNotEmpty()) {
+                Button(onClick = onAutoAdjust, enabled = selected.isNotEmpty(), shape = LedgerControlShape, border = BorderStroke(1.5.dp, LedgerInk)) {
                     Text("一鍵依器材調整")
                 }
                 if (canReset) {
@@ -1001,7 +1006,7 @@ private fun MenuExerciseCard(
     onOpenVideo: (String) -> Unit,
     dragHandle: (@Composable () -> Unit)?
 ) {
-    Card(Modifier.fillMaxWidth()) {
+    LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(
@@ -1224,7 +1229,7 @@ private fun ExerciseSwapSheet(
                 modifier = Modifier.padding(vertical = 6.dp)
             )
             if (candidates.isEmpty()) {
-                Card(Modifier.fillMaxWidth()) {
+                LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("沒有符合的動作", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
@@ -1268,7 +1273,7 @@ private fun ExerciseCandidateCard(
         label.startsWith("部分") -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.error
     }
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    LedgerCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
