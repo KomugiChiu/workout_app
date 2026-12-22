@@ -204,8 +204,7 @@ fun SessionSummaryScreen(
             }
             item {
                 Text(
-                    "完成度以建議組數計算；沒有建議組數的動作，以已記錄的組數視為完成。" +
-                        "訓練量＝重量 × 次數，自重組不計入。",
+                    "完成度依建議組數；訓練量＝重量×次數（自重不計）",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -305,7 +304,7 @@ private fun SummaryStatsCard(stats: SessionStats) {
             if (stats.entries.any { it.completedSets > it.targetSets }) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "超額組數會保留在紀錄中，但不計入完成度。",
+                    "超額組數保留，不計入完成度。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

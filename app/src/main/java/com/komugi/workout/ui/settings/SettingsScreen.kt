@@ -77,10 +77,9 @@ fun SettingsScreen(
     val currentMode by themeManager.mode.collectAsState()
     val currentAccent by themeManager.accent.collectAsState()
     var showColorPicker by remember { mutableStateOf(false) }
+    var backupPrompt by remember { mutableStateOf<BackupPrompt?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var importUri by remember { mutableStateOf<Uri?>(null) }
-    var showImportConfirm by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -107,13 +106,33 @@ fun SettingsScreen(
         }
     }
 
+    fun importBackup(uri: Uri) {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val text = context.contentResolver
+                        .openInputStream(uri)
+                        ?.bufferedReader()
+                        ?.use { it.readText() }
+                        ?: error("無法讀取檔案")
+                    repository.importBackupJson(text)
+                }
+            }.onSuccess {
+                Toast.makeText(context, "已匯入備份", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(
+                    context,
+                    "匯入失敗：${it.message ?: "未知錯誤"}",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            importUri = uri
-            showImportConfirm = true
-        }
+        if (uri != null) importBackup(uri)
     }
 
     Scaffold(
@@ -128,11 +147,6 @@ fun SettingsScreen(
         ) {
             item {
                 Text("主要顏色", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "用 RGB 調色盤自訂 App 強調色（預設 #36E0CF）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             item {
@@ -182,11 +196,6 @@ fun SettingsScreen(
                 HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
                 Text("外觀模式", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "跟隨系統，或固定淺色／深色",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             item {
@@ -206,19 +215,12 @@ fun SettingsScreen(
                 HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
                 Text("資料備份", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "匯出 JSON 備份，或從備份還原。匯入會覆蓋目前所有訓練、菜單與動作。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize),
-                        onClick = {
-                            exportLauncher.launch("komugi-backup-${LocalDate.now()}.json")
-                        },
+                        onClick = { backupPrompt = BackupPrompt.EXPORT },
                         modifier = Modifier.weight(1f),
                         shape = LedgerControlShape,
                         border = BorderStroke(1.5.dp, LedgerInk)
@@ -226,11 +228,7 @@ fun SettingsScreen(
                         Text("匯出備份")
                     }
                     OutlinedButton(
-                        onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/json", "text/plain", "application/octet-stream")
-                            )
-                        },
+                        onClick = { backupPrompt = BackupPrompt.IMPORT },
                         modifier = Modifier.weight(1f),
                         shape = LedgerControlShape
                     ) {
@@ -268,58 +266,44 @@ fun SettingsScreen(
         }
     }
 
-    val pendingImport = importUri
-    if (showImportConfirm && pendingImport != null) {
+    backupPrompt?.let { action ->
         AlertDialog(
-            onDismissRequest = {
-                showImportConfirm = false
-                importUri = null
+            onDismissRequest = { backupPrompt = null },
+            title = {
+                Text(if (action == BackupPrompt.EXPORT) "匯出備份？" else "匯入備份？")
             },
-            title = { Text("匯入備份？") },
             text = {
-                Text("目前的訓練紀錄、菜單、動作與自訂內容會全部被備份檔取代。建議先匯出目前資料。")
+                Text(
+                    if (action == BackupPrompt.EXPORT) {
+                        "將目前所有訓練、菜單、動作與身體數據匯出成 JSON 檔。"
+                    } else {
+                        "匯入會覆蓋目前所有訓練、菜單、動作與身體數據，建議先匯出備份。"
+                    }
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        showImportConfirm = false
-                        scope.launch {
-                            runCatching {
-                                withContext(Dispatchers.IO) {
-                                    val text = context.contentResolver
-                                        .openInputStream(pendingImport)
-                                        ?.bufferedReader()
-                                        ?.use { it.readText() }
-                                        ?: error("無法讀取檔案")
-                                    repository.importBackupJson(text)
-                                }
-                            }.onSuccess {
-                                Toast.makeText(
-                                    context,
-                                    "已匯入備份",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }.onFailure {
-                                Toast.makeText(
-                                    context,
-                                    "匯入失敗：${it.message ?: "未知錯誤"}",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            importUri = null
+                        backupPrompt = null
+                        when (action) {
+                            BackupPrompt.EXPORT -> exportLauncher.launch(
+                                "komugi-backup-${LocalDate.now()}.json"
+                            )
+                            BackupPrompt.IMPORT -> importLauncher.launch(
+                                arrayOf(
+                                    "application/json",
+                                    "text/plain",
+                                    "application/octet-stream"
+                                )
+                            )
                         }
                     }
                 ) {
-                    Text("匯入並覆蓋", color = MaterialTheme.colorScheme.error)
+                    Text(if (action == BackupPrompt.EXPORT) "匯出" else "選擇備份檔")
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showImportConfirm = false
-                        importUri = null
-                    }
-                ) { Text("取消") }
+                TextButton(onClick = { backupPrompt = null }) { Text("取消") }
             }
         )
     }
@@ -336,6 +320,8 @@ fun SettingsScreen(
     }
 }
 
+
+private enum class BackupPrompt { EXPORT, IMPORT }
 
 @Composable
 private fun AccentColorPickerDialog(

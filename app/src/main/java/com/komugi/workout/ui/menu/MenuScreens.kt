@@ -124,13 +124,6 @@ fun MenuListScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Text(
-                        "選一份課表開始今天的紀錄；訓練計畫可依今天器材更換動作。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
                 if (templates.isNotEmpty()) {
                     item { MenuSectionHeader("訓練計畫") }
                     items(templates, key = { it.menu.id }) { summary ->
@@ -827,7 +820,7 @@ fun MenuDetailScreen(
         AlertDialog(
             onDismissRequest = { showReset = false },
             title = { Text("恢復預設動作？") },
-            text = { Text("會還原成課表預設，並清除記住的上次動作；器材選擇會保留。") },
+            text = { Text("還原當天預設並清除記憶；器材選擇保留") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -893,7 +886,7 @@ fun MenuDetailScreen(
             onDismissRequest = { showDeleteMenu = false },
             title = { Text("刪除自訂菜單？") },
             text = {
-                Text("「${currentMenu.name}」會從菜單列表移除，但不會影響已建立的訓練紀錄。")
+                Text("「${currentMenu.name}」會從菜單列表移除，不影響既有訓練紀錄。")
             },
             confirmButton = {
                 TextButton(
@@ -996,7 +989,7 @@ private fun TemplateAdjustCard(
             }
             if (selected.isEmpty()) {
                 Text(
-                    "先選今天可用的器材；不選則顯示全部替代動作。",
+                    "不選器材＝顯示全部",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

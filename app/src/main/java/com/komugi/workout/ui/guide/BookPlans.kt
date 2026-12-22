@@ -400,7 +400,7 @@ fun BookPlansScreen(
                 ) {
                     item {
                         Text(
-                            "出自《Men's Health Big Book of Exercises》，純參考；可進動作詳情看步驟",
+                            "出自《Big Book of Exercises》· 僅供參考",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

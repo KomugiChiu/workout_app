@@ -409,7 +409,7 @@ fun LogDetailScreen(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                noteText ?: "點此記錄今天的狀況（例如睡眠、痠痛、器材限制）。",
+                                noteText ?: "記錄今天狀況…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (noteText == null) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -423,7 +423,7 @@ fun LogDetailScreen(
                 if (entryList.isEmpty()) {
                     item {
                         Text(
-                            "尚無動作，點右下「新增動作」開始。",
+                            "尚無動作",
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -828,7 +828,7 @@ private fun EntryCard(
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             if (sets.isEmpty()) {
                 Text(
-                    "每一列代表一組；按「新增紀錄」新增一列",
+                    "按「新增紀錄」新增一組",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -843,7 +843,7 @@ private fun EntryCard(
                     )
                 }
                 Text(
-                    "點任一列可編輯該組數值",
+                    "點列編輯",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
@@ -1493,14 +1493,7 @@ private fun SelectedDayCard(
             )
         }
 
-        if (sessions.isEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "這天還沒有紀錄，點右上「新紀錄」開始這天的訓練。",
-                style = MaterialTheme.typography.bodySmall,
-                color = textDim
-            )
-        } else {
+        if (sessions.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 sessions.forEach { summary ->
@@ -1554,7 +1547,7 @@ private fun SelectedDayCard(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "${summary.entryCount} 個動作 · 已記錄",
+                                text = "${summary.entryCount} 個動作",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = textDim,
                                 maxLines = 1

@@ -207,12 +207,6 @@ fun ExerciseProgressScreen(
                     LedgerCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
                             Text("還沒有這個動作的訓練紀錄", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "先到紀錄頁新增組數，這裡就會出現歷史與進度。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -223,8 +217,7 @@ fun ExerciseProgressScreen(
             }
             item {
                 Text(
-                    "以動作名稱合併新舊紀錄；舊資料沒有動作 ID 也能納入。" +
-                        "訓練量＝重量 × 次數，自重不計。",
+                    "訓練量＝重量×次數（自重不計）",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)

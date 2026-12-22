@@ -399,12 +399,6 @@ private fun ExercisePicker(
                 LedgerCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text("沒有符合的動作", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "試試其他關鍵字，或放寬部位／器材篩選。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -503,7 +497,7 @@ private fun ExerciseConfiguration(
     ) {
         item {
             Text(
-                "設定每個動作的建議組數、次數與休息。超級組用 A／B／C 標記，同一組至少兩個動作；只有一個的會自動當作單獨。",
+                "設定組次與休息；A／B／C 為超級組（至少 2 個動作）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -640,12 +634,8 @@ private fun CustomExerciseDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("動作名稱") },
+                    placeholder = { Text("上斜啞鈴臥推") },
                     singleLine = true
-                )
-                Text(
-                    "命名建議：姿勢＋器材＋動作（例：上斜啞鈴臥推）",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = parts,
