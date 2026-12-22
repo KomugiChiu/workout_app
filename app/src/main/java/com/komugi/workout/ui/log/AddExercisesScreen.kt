@@ -62,6 +62,7 @@ import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.ExerciseMeta
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.muscleGroupLabel
 import com.komugi.workout.ui.components.muscleGroupsIn
@@ -206,6 +207,7 @@ fun AddExercisesScreen(
                         Spacer(Modifier.width(8.dp))
                     }
                     Button(
+                        elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize),
                         onClick = {
                             if (step == AddStep.PICK) proceed() else confirm()
                         },

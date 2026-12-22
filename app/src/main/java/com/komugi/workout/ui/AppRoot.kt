@@ -50,7 +50,7 @@ import com.komugi.workout.ui.menu.MenuDetailScreen
 import com.komugi.workout.ui.menu.MenuListScreen
 import com.komugi.workout.ui.settings.SettingsScreen
 import com.komugi.workout.ui.theme.LedgerInk
-import com.komugi.workout.ui.theme.LedgerLemon
+import com.komugi.workout.ui.theme.LocalAccentColor
 import com.komugi.workout.ui.theme.LedgerLineSoftDark
 import com.komugi.workout.ui.theme.ThemeManager
 
@@ -79,7 +79,7 @@ fun AppRoot(
 
     Scaffold(
         bottomBar = {
-            // 課程帳本 BottomNav：card 色底欄 + 上方 1.5dp 線，選中為 Lemon。
+            // 課程帳本 BottomNav：card 色底欄 + 上方 1.5dp 線，選中為 Aqua。
             val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
             Column(
                 Modifier
@@ -113,8 +113,8 @@ fun AppRoot(
                             selected = selected,
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = LedgerInk,
-                                selectedTextColor = LedgerInk,
-                                indicatorColor = LedgerLemon,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                indicatorColor = LocalAccentColor.current,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             ),

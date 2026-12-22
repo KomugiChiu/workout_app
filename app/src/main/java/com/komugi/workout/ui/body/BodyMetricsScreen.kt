@@ -27,6 +27,7 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,6 +60,7 @@ import com.komugi.workout.data.BodyMetricEntity
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
@@ -96,6 +98,12 @@ fun BodyMetricsScreen(repository: WorkoutRepository) {
                     showDialog = true
                 },
                 shape = LedgerControlShape,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = LedgerShadowSize,
+                    pressedElevation = LedgerShadowSize,
+                    focusedElevation = LedgerShadowSize,
+                    hoveredElevation = LedgerShadowSize
+                ),
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("新增紀錄") }
             )

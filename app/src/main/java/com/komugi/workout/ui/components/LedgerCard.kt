@@ -32,6 +32,7 @@ import com.komugi.workout.ui.theme.LedgerShadowDark
 val LedgerCardShape = RoundedCornerShape(8.dp)
 val LedgerControlShape = RoundedCornerShape(5.dp)
 val LedgerStampShape = RoundedCornerShape(3.dp)
+val LedgerShadowSize = 2.5.dp
 
 /**
  * Solid offset shadow — 課程帳本的「印刷帳本」硬陰影。
@@ -54,7 +55,7 @@ fun Modifier.hardShadow(shape: Shape, color: Color, offset: Dp): Modifier =
     hardShadow(shape, color, offset, offset)
 
 /**
- * 課程帳本風格卡片：surface 卡面 + 1.5dp 強邊框 + 3dp hard offset shadow。
+ * 課程帳本風格卡片：surface 卡面 + 1.5dp 強邊框 + 2.5dp hard offset shadow。
  *
  * 簽名與原本的 Material Card 用法相容（modifier / onClick / ColumnScope 內容），
  * 不加預設 contentPadding，內容自己帶 padding。
@@ -73,7 +74,7 @@ fun LedgerCard(
     val interaction = remember { MutableInteractionSource() }
 
     var m = modifier
-        .hardShadow(shape, shadowColor, 3.dp)
+        .hardShadow(shape, shadowColor, LedgerShadowSize)
         .clip(shape)
         .background(scheme.surface)
         .border(1.5.dp, borderColor, shape)

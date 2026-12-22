@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,6 +70,7 @@ import com.komugi.workout.ui.components.ExerciseMeta
 import com.komugi.workout.ui.components.ExerciseRole
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.components.SlotRecommendations
 import com.komugi.workout.ui.components.SlotRequirement
 import com.komugi.workout.ui.theme.LedgerInk
@@ -540,7 +542,8 @@ fun MenuDetailScreen(
                             }
                             DropdownMenu(
                                 expanded = showMore,
-                                onDismissRequest = { showMore = false }
+                                onDismissRequest = { showMore = false },
+                                shadowElevation = LedgerShadowSize
                             ) {
                                 if (isAdjustable) {
                                     DropdownMenuItem(
@@ -583,6 +586,7 @@ fun MenuDetailScreen(
             if (menu != null && !readOnly) {
                 Surface(tonalElevation = 3.dp) {
                     Button(
+                        elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize),
                         onClick = {
                             if (hasEdits) showStartConfirm = true else startSession()
                         },
@@ -977,7 +981,13 @@ private fun TemplateAdjustCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(onClick = onAutoAdjust, enabled = selected.isNotEmpty(), shape = LedgerControlShape, border = BorderStroke(1.5.dp, LedgerInk)) {
+                Button(
+                    onClick = onAutoAdjust,
+                    enabled = selected.isNotEmpty(),
+                    shape = LedgerControlShape,
+                    border = BorderStroke(1.5.dp, LedgerInk),
+                    elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize)
+                ) {
                     Text("一鍵依器材調整")
                 }
                 if (canReset) {

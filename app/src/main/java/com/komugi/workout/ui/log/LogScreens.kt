@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,20 +76,31 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.komugi.workout.data.EntryEntity
 import com.komugi.workout.data.EntryUi
 import com.komugi.workout.data.SessionSummary
 import com.komugi.workout.data.SetEntity
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.LedgerCard
+import com.komugi.workout.ui.components.LedgerCardShape
 import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerShadowSize
+import com.komugi.workout.ui.components.LedgerStampShape
+import com.komugi.workout.ui.theme.LocalAccentColor
+import com.komugi.workout.ui.theme.LedgerDisplayFont
 import com.komugi.workout.ui.theme.LedgerInk
+import com.komugi.workout.ui.theme.onAccentColor
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
+import com.komugi.workout.util.Holidays
 import com.komugi.workout.util.TargetParser
 import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
@@ -109,10 +122,8 @@ fun LogListScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var selectedEpochDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
-    val daysWithRecords = remember(summaries) {
-        summaries.map { it.session.dateEpochDay }.toSet()
-    }
     val daySessions = summaries.filter { it.session.dateEpochDay == selectedEpochDay }
+    val holidays = remember(context) { Holidays.load(context) }
     var pendingDelete by remember { mutableStateOf<SessionSummary?>(null) }
     var copySource by remember { mutableStateOf<SessionSummary?>(null) }
 
@@ -140,86 +151,30 @@ fun LogListScreen(
             )
         }
     ) { padding ->
-        Column(
-            Modifier
+        LazyColumn(
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            MonthCalendar(
-                selectedEpochDay = selectedEpochDay,
-                epochDaysWithRecords = daysWithRecords,
-                onSelect = { selectedEpochDay = it }
-            )
-            HorizontalDivider()
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    formatEpochDay(selectedEpochDay),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                AssistChip(
-                    onClick = {},
-                    label = { Text("${daySessions.size} 筆紀錄") }
+            item {
+                MonthCalendar(
+                    selectedEpochDay = selectedEpochDay,
+                    summaries = summaries,
+                    holidays = holidays,
+                    onSelect = { selectedEpochDay = it }
                 )
             }
-            if (daySessions.isEmpty()) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("這天還沒有紀錄", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "點右上「新紀錄」新增這天的訓練",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(daySessions, key = { it.session.id }) { summary ->
-                        LedgerCard(
-                            onClick = { onOpenSession(summary.session.id) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        summary.session.menuName ?: "自由訓練",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        "${summary.entryCount} 個動作",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                TextButton(onClick = { copySource = summary }) {
-                                    Text("複製")
-                                }
-                                IconButton(onClick = { pendingDelete = summary }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "刪除這筆")
-                                }
-                            }
-                        }
-                    }
-                }
+            item {
+                SelectedDayCard(
+                    selectedEpochDay = selectedEpochDay,
+                    sessions = daySessions,
+                    holidays = holidays,
+                    onOpenSession = onOpenSession,
+                    onCopy = { copySource = it },
+                    onDelete = { pendingDelete = it }
+                )
             }
         }
     }
@@ -360,7 +315,8 @@ fun LogDetailScreen(
                         }
                         DropdownMenu(
                             expanded = showOverflow,
-                            onDismissRequest = { showOverflow = false }
+                            onDismissRequest = { showOverflow = false },
+                            shadowElevation = LedgerShadowSize
                         ) {
                             DropdownMenuItem(
                                 text = { Text("複製到別天") },
@@ -385,6 +341,12 @@ fun LogDetailScreen(
             ExtendedFloatingActionButton(
                 onClick = onOpenAddExercises,
                 shape = LedgerControlShape,
+                elevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = LedgerShadowSize,
+                    pressedElevation = LedgerShadowSize,
+                    focusedElevation = LedgerShadowSize,
+                    hoveredElevation = LedgerShadowSize
+                ),
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("新增動作") }
             )
@@ -1358,7 +1320,12 @@ private fun LogFixedHeader(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Button(onClick = onStart, shape = LedgerControlShape, border = BorderStroke(1.5.dp, LedgerInk)) { Text("開始 60 秒") }
+                        Button(
+                            onClick = onStart,
+                            shape = LedgerControlShape,
+                            border = BorderStroke(1.5.dp, LedgerInk),
+                            elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize)
+                        ) { Text("開始 60 秒") }
                     }
                     }
                 }
@@ -1417,3 +1384,204 @@ private fun SaveSessionAsMenuDialog(
         }
     )
 }
+
+
+@Composable
+private fun SelectedDayCard(
+    selectedEpochDay: Long,
+    sessions: List<SessionSummary>,
+    holidays: Holidays,
+    onOpenSession: (Long) -> Unit,
+    onCopy: (SessionSummary) -> Unit,
+    onDelete: (SessionSummary) -> Unit
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ink = if (dark) Color(0xFFEEF1F0) else Color(0xFF161A1E)
+    val textDim = if (dark) Color(0xFF95A3AB) else Color(0xFF5C666D)
+    val card = if (dark) Color(0xFF242D34) else Color(0xFFF3F6F5)
+    val lineSoft = if (dark) Color(0xFF2C363E) else Color(0xFFD3DAD9)
+    val cardRow = MaterialTheme.colorScheme.surface
+    val accent = LocalAccentColor.current
+    val onAccent = onAccentColor(accent)
+
+    val date = LocalDate.ofEpochDay(selectedEpochDay)
+    val today = LocalDate.now()
+    val holidayNames = holidays.names(date)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(LedgerCardShape)
+            .background(card)
+            .border(1.dp, lineSoft, LedgerCardShape)
+            .padding(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(LedgerStampShape)
+                    .background(accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = LedgerDisplayFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 22.sp,
+                        lineHeight = 24.sp
+                    ),
+                    color = onAccent
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${date.monthValue}/${date.dayOfMonth} 週${WEEKDAY_LABELS[date.dayOfWeek.value - 1]}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ink,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    val days = java.time.temporal.ChronoUnit.DAYS.between(today, date)
+                    val relative = when {
+                        days == 0L -> "今天"
+                        days == 1L -> "明天"
+                        days == -1L -> "昨天"
+                        days > 1L -> "$days 天後"
+                        else -> "${-days} 天前"
+                    }
+                    val isToday = days == 0L
+                    Box(
+                        modifier = Modifier
+                            .clip(LedgerStampShape)
+                            .background(if (isToday) accent else cardRow)
+                            .then(
+                                if (isToday) Modifier
+                                else Modifier.border(1.dp, lineSoft, LedgerStampShape)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = relative,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isToday) onAccent else textDim,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (holidayNames.isNotEmpty()) {
+                    Text(
+                        text = "國定假日 · ${holidayNames.joinToString("、")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Text(
+                text = if (sessions.isEmpty()) "無紀錄" else "${sessions.size} 筆紀錄",
+                style = MaterialTheme.typography.labelMedium,
+                color = textDim
+            )
+        }
+
+        if (sessions.isEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "這天還沒有紀錄，點右上「新紀錄」開始這天的訓練。",
+                style = MaterialTheme.typography.bodySmall,
+                color = textDim
+            )
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                sessions.forEach { summary ->
+                    val name = calendarSessionKey(summary.session.menuName)
+                    val color = calendarColor(calendarColorIndex(name))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(LedgerControlShape)
+                            .background(cardRow)
+                            .border(1.2.dp, lineSoft, LedgerControlShape)
+                            .clickable { onOpenSession(summary.session.id) }
+                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .width(5.dp)
+                                .height(40.dp)
+                                .clip(LedgerStampShape)
+                                .background(color)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ink,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(LedgerStampShape)
+                                        .background(color)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "訓練",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = calendarOnColor(color),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${summary.entryCount} 個動作 · 已記錄",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = textDim,
+                                maxLines = 1
+                            )
+                            val note = summary.session.note?.trim().orEmpty()
+                            if (note.isNotEmpty()) {
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = ink,
+                                    maxLines = 2,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(onClick = { onCopy(summary) }) {
+                            Text("複製")
+                        }
+                        IconButton(onClick = { onDelete(summary) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Filled.Delete, contentDescription = "刪除這筆")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val WEEKDAY_LABELS = listOf("一", "二", "三", "四", "五", "六", "日")

@@ -1,6 +1,10 @@
 package com.komugi.workout.ui.theme
 
 import android.content.Context
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.komugi.workout.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +29,36 @@ import kotlinx.coroutines.flow.asStateFlow
 // ── Ledger brand constants（與課程帳本 class_calendar 相同的視覺底盤） ──────────
 val LedgerInk = Color(0xFF161A1E)
 val LedgerPaper = Color(0xFFEEF1F0)
-val LedgerLemon = Color(0xFFB8E62E)
+
+/** 預設主要顏色（Aqua #36E0CF）。 */
+val LedgerDefaultAccent = Color(0xFF36E0CF)
+val LedgerAqua = LedgerDefaultAccent
+
+/** @deprecated 舊的檸檬強調色名稱，已改為 Aqua #36E0CF。 */
+val LedgerLemon = LedgerDefaultAccent
+
+/** 目前設定的主要顏色，供非 Material 元件的強調色使用。 */
+val LocalAccentColor = staticCompositionLocalOf { LedgerDefaultAccent }
+
+/** 依主要顏色亮度挑選可讀的文字色（深色底用白，淺色底用 Ink）。 */
+fun onAccentColor(accent: Color): Color =
+    if (accent.luminance() > 0.35f) LedgerInk else Color.White
+
+fun accentHex(accent: Color): String = String.format(
+    "#%02X%02X%02X",
+    (accent.red * 255f + 0.5f).toInt().coerceIn(0, 255),
+    (accent.green * 255f + 0.5f).toInt().coerceIn(0, 255),
+    (accent.blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+)
+
+/** 課程帳本數字／標題字型：Barlow Condensed。 */
+val LedgerDisplayFont = FontFamily(
+    Font(R.font.barlow_condensed_medium, FontWeight.Medium),
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+    Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold),
+    Font(R.font.barlow_condensed_black, FontWeight.Black)
+)
 
 /** 深色模式的強邊框色（class_calendar DarkPalette.line）。 */
 val LedgerLineDark = Color(0xFF3D4A54)
@@ -78,6 +113,19 @@ class ThemeManager(context: Context) {
     )
     val mode: StateFlow<ThemeMode> = _mode.asStateFlow()
 
+    private val _accent = MutableStateFlow(
+        Color(prefs.getInt("accent_color", LedgerDefaultAccent.toArgb()))
+    )
+    val accent: StateFlow<Color> = _accent.asStateFlow()
+
+    fun setAccent(value: Color) {
+        val argb = Color(value.red, value.green, value.blue, 1f).toArgb()
+        prefs.edit().putInt("accent_color", argb).apply()
+        _accent.value = Color(argb)
+    }
+
+    fun resetAccent() = setAccent(LedgerDefaultAccent)
+
     fun setTheme(value: AppTheme) {
         prefs.edit().putString("theme_id", value.id).apply()
         _theme.value = value
@@ -106,9 +154,9 @@ private fun ledgerLightScheme(
 ): ColorScheme = lightColorScheme(
     primary = LedgerInk,
     onPrimary = Color.White,
-    primaryContainer = LedgerLemon,
+    primaryContainer = LedgerAqua,
     onPrimaryContainer = LedgerInk,
-    inversePrimary = LedgerLemon,
+    inversePrimary = LedgerAqua,
     secondary = secondary,
     onSecondary = onSecondary,
     secondaryContainer = secondaryContainer,
@@ -150,9 +198,9 @@ private fun ledgerDarkScheme(
     tertiaryContainer: Color,
     onTertiaryContainer: Color
 ): ColorScheme = darkColorScheme(
-    primary = LedgerLemon,
+    primary = LedgerAqua,
     onPrimary = LedgerInk,
-    primaryContainer = LedgerLemon,
+    primaryContainer = LedgerAqua,
     onPrimaryContainer = LedgerInk,
     inversePrimary = LedgerInk,
     secondary = secondary,
@@ -169,7 +217,7 @@ private fun ledgerDarkScheme(
     onSurface = LedgerPaper,
     surfaceVariant = Color(0xFF262F36),
     onSurfaceVariant = Color(0xFFB4C0C7),
-    surfaceTint = LedgerLemon,
+    surfaceTint = LedgerAqua,
     inverseSurface = LedgerPaper,
     inverseOnSurface = LedgerInk,
     error = Color(0xFFFF6B60),
@@ -251,12 +299,35 @@ private val SunsetDark = ledgerDarkScheme(
     onTertiaryContainer = Color(0xFFF3E5BE)
 )
 
-fun appColorScheme(appTheme: AppTheme, darkTheme: Boolean): ColorScheme =
-    when (appTheme) {
+fun appColorScheme(
+    appTheme: AppTheme,
+    darkTheme: Boolean,
+    accentColor: Color = LedgerDefaultAccent
+): ColorScheme {
+    val base = when (appTheme) {
         AppTheme.FOREST -> if (darkTheme) ForestDark else ForestLight
         AppTheme.OCEAN -> if (darkTheme) OceanDark else OceanLight
         AppTheme.SUNSET -> if (darkTheme) SunsetDark else SunsetLight
     }
+    val accent = Color(accentColor.red, accentColor.green, accentColor.blue, 1f)
+    val onAccent = onAccentColor(accent)
+    return if (darkTheme) {
+        base.copy(
+            primary = accent,
+            onPrimary = onAccent,
+            primaryContainer = accent,
+            onPrimaryContainer = onAccent,
+            inversePrimary = LedgerInk,
+            surfaceTint = accent
+        )
+    } else {
+        base.copy(
+            primaryContainer = accent,
+            onPrimaryContainer = onAccent,
+            inversePrimary = accent
+        )
+    }
+}
 
 /** 課程帳本的形狀系統：Stamp 3 / Control 5 / Card 8 / large 12 / extraLarge 16。 */
 private val LedgerShapes = Shapes(
@@ -286,11 +357,15 @@ fun komugiTopAppBarColors(): TopAppBarColors {
 fun KomugiTheme(
     appTheme: AppTheme = AppTheme.FOREST,
     darkTheme: Boolean = false,
+    accentColor: Color = LedgerDefaultAccent,
     content: @Composable () -> Unit
 ) {
-    CompositionLocalProvider(LocalAppTheme provides appTheme) {
+    CompositionLocalProvider(
+        LocalAppTheme provides appTheme,
+        LocalAccentColor provides accentColor
+    ) {
         MaterialTheme(
-            colorScheme = appColorScheme(appTheme, darkTheme),
+            colorScheme = appColorScheme(appTheme, darkTheme, accentColor),
             typography = Typography(),
             shapes = LedgerShapes,
             content = content

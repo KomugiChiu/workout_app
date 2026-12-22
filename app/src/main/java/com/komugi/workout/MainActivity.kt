@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by themeManager.theme.collectAsState()
             val mode by themeManager.mode.collectAsState()
+            val accent by themeManager.accent.collectAsState()
 
             val darkTheme = when (mode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
             SideEffect {
                 // 課程帳本風格：狀態列配合 Ink header，系統導覽列配合 card 色底欄。
-                val scheme = appColorScheme(theme, darkTheme)
+                val scheme = appColorScheme(theme, darkTheme, accent)
                 window.statusBarColor = LedgerInk.toArgb()
                 window.navigationBarColor = scheme.surface.toArgb()
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -58,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
 
-            KomugiTheme(appTheme = theme, darkTheme = darkTheme) {
+            KomugiTheme(appTheme = theme, darkTheme = darkTheme, accentColor = accent) {
                 AppRoot(
                     repository = app.repository,
                     themeManager = themeManager

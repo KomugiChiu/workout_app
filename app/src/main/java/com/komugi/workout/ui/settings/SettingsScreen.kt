@@ -20,17 +20,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,15 +44,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
+import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.components.LedgerStampShape
-import com.komugi.workout.ui.theme.AppTheme
+import com.komugi.workout.ui.theme.LedgerDefaultAccent
 import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.ThemeManager
+import com.komugi.workout.ui.theme.accentHex
+import com.komugi.workout.ui.theme.onAccentColor
 import com.komugi.workout.ui.theme.ThemeMode
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.openUrl
@@ -67,8 +74,9 @@ fun SettingsScreen(
     repository: WorkoutRepository,
     themeManager: ThemeManager
 ) {
-    val currentTheme by themeManager.theme.collectAsState()
     val currentMode by themeManager.mode.collectAsState()
+    val currentAccent by themeManager.accent.collectAsState()
+    var showColorPicker by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var importUri by remember { mutableStateOf<Uri?>(null) }
@@ -119,18 +127,17 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text("主題顏色", style = MaterialTheme.typography.titleMedium)
+                Text("主要顏色", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "選擇喜歡的色系，立即套用到整個 App",
+                    "用 RGB 調色盤自訂 App 強調色（預設 #36E0CF）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            items(AppTheme.entries.size) { index ->
-                val theme = AppTheme.entries[index]
+            item {
                 LedgerCard(
-                    onClick = { themeManager.setTheme(theme) },
+                    onClick = { showColorPicker = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -141,24 +148,31 @@ fun SettingsScreen(
                             Modifier
                                 .size(40.dp)
                                 .clip(LedgerStampShape)
-                                .background(theme.previewColor)
+                                .background(currentAccent)
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(theme.label, style = MaterialTheme.typography.titleMedium)
+                            Text("目前主要顏色", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                theme.description,
+                                accentHex(currentAccent) +
+                                    if (currentAccent.value == LedgerDefaultAccent.value) " · 預設" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (currentTheme == theme) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = "使用中",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        Text(
+                            "調色",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            if (currentAccent.value != LedgerDefaultAccent.value) {
+                item {
+                    TextButton(onClick = { themeManager.resetAccent() }) {
+                        Text("恢復預設 #36E0CF")
                     }
                 }
             }
@@ -201,6 +215,7 @@ fun SettingsScreen(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
+                        elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize),
                         onClick = {
                             exportLauncher.launch("komugi-backup-${LocalDate.now()}.json")
                         },
@@ -306,6 +321,153 @@ fun SettingsScreen(
                     }
                 ) { Text("取消") }
             }
+        )
+    }
+
+    if (showColorPicker) {
+        AccentColorPickerDialog(
+            initial = currentAccent,
+            onDismiss = { showColorPicker = false },
+            onConfirm = {
+                themeManager.setAccent(it)
+                showColorPicker = false
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun AccentColorPickerDialog(
+    initial: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (Color) -> Unit
+) {
+    fun channel(v: Float): Int = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
+    var red by remember { mutableStateOf(channel(initial.red)) }
+    var green by remember { mutableStateOf(channel(initial.green)) }
+    var blue by remember { mutableStateOf(channel(initial.blue)) }
+    val picked = Color(red / 255f, green / 255f, blue / 255f)
+    val onPicked = onAccentColor(picked)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("主要顏色・RGB 調色盤") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .clip(LedgerControlShape)
+                        .background(picked),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = accentHex(picked),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = onPicked
+                    )
+                }
+
+                RgbChannelRow(
+                    label = "R",
+                    value = red,
+                    tint = Color(0xFFE53935),
+                    onChange = { red = it }
+                )
+                RgbChannelRow(
+                    label = "G",
+                    value = green,
+                    tint = Color(0xFF43A047),
+                    onChange = { green = it }
+                )
+                RgbChannelRow(
+                    label = "B",
+                    value = blue,
+                    tint = Color(0xFF1E88E5),
+                    onChange = { blue = it }
+                )
+
+                Text(
+                    "常用色",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        LedgerDefaultAccent,
+                        Color(0xFFB8E62E),
+                        Color(0xFFE86A2C),
+                        Color(0xFF3E7CB1),
+                        Color(0xFF9C5AA8),
+                        Color(0xFFC24D5A)
+                    ).forEach { preset ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(LedgerStampShape)
+                                .background(preset)
+                                .clickable {
+                                    red = channel(preset.red)
+                                    green = channel(preset.green)
+                                    blue = channel(preset.blue)
+                                }
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = {
+                        red = channel(LedgerDefaultAccent.red)
+                        green = channel(LedgerDefaultAccent.green)
+                        blue = channel(LedgerDefaultAccent.blue)
+                    }
+                ) {
+                    Text("恢復預設 #36E0CF")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(picked) }) { Text("套用") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+@Composable
+private fun RgbChannelRow(
+    label: String,
+    value: Int,
+    tint: Color,
+    onChange: (Int) -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            modifier = Modifier.width(20.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = tint
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onChange(it.roundToInt().coerceIn(0, 255)) },
+            valueRange = 0f..255f,
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = tint,
+                activeTrackColor = tint
+            )
+        )
+        Text(
+            text = value.toString(),
+            modifier = Modifier.width(36.dp),
+            textAlign = TextAlign.End,
+            style = MaterialTheme.typography.labelLarge
         )
     }
 }
