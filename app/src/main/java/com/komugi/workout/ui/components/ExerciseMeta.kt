@@ -1,6 +1,8 @@
 package com.komugi.workout.ui.components
 
 import com.komugi.workout.data.ExerciseEntity
+import com.komugi.workout.data.matchesName
+import com.komugi.workout.data.pattern
 
 /**
  * 動作庫的分類與標籤規則。
@@ -111,7 +113,7 @@ object ExerciseMeta {
         location: String?,
         equipment: String?
     ): Boolean {
-        if (keyword.isNotBlank() && !exercise.name.contains(keyword, ignoreCase = true)) {
+        if (keyword.isNotBlank() && !exercise.matchesName(keyword)) {
             return false
         }
         if (category != null) {
@@ -195,7 +197,7 @@ object ExerciseMeta {
     }
 
     /**
-     * 替代動作：同分類優先，其次同型態、同器材；不足時用同型態補齊。
+     * 替代動作：相同模式優先，再依部位、單雙邊與器材排序。
      */
     fun alternativesFor(
         current: ExerciseEntity,
@@ -204,20 +206,17 @@ object ExerciseMeta {
         val category = categoryOf(current)
         val type = movementTypeOf(current)
         val gear = equipmentCategory(current.equipment)
-        val candidates = all.filter { it.id != current.id }
-        val sameCategory = candidates.filter { categoryOf(it) == category }
-        val sameType = candidates.filter { movementTypeOf(it) == type }
-        return (sameCategory + sameType)
-            .distinctBy { it.id }
-            .sortedWith(
-                compareByDescending<ExerciseEntity> {
-                    categoryOf(it) == category && movementTypeOf(it) == type
-                }
-                    .thenByDescending { movementTypeOf(it) == type }
-                    .thenByDescending { categoryOf(it) == category }
-                    .thenByDescending { equipmentCategory(it.equipment) == gear }
-                    .thenBy { it.name }
-            )
-            .take(5)
+        val pattern = current.pattern
+        return all.filter { candidate ->
+            candidate.id != current.id && if (pattern == "其他") {
+                category != null && categoryOf(candidate) == category
+            } else candidate.pattern == pattern
+        }.sortedWith(
+            compareByDescending<ExerciseEntity> { categoryOf(it) == category }
+                .thenByDescending { ExerciseRole.lateralityOf(it) == ExerciseRole.lateralityOf(current) }
+                .thenByDescending { movementTypeOf(it) == type }
+                .thenByDescending { gear in equipmentCategoryList(it.equipment) }
+                .thenBy { it.name }
+        ).take(5)
     }
 }

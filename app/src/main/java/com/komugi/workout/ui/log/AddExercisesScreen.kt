@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,10 +57,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.ExerciseEntity
+import com.komugi.workout.data.defaultTarget
+import com.komugi.workout.data.matchesName
 import com.komugi.workout.data.NewEntryInput
 import com.komugi.workout.data.NewMenuExerciseInput
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.ExerciseMeta
+import com.komugi.workout.ui.components.ExerciseTitle
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerShadowSize
@@ -68,6 +72,7 @@ import com.komugi.workout.ui.components.muscleGroupLabel
 import com.komugi.workout.ui.components.muscleGroupsIn
 import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private enum class AddStep {
@@ -78,8 +83,8 @@ private enum class AddStep {
 private data class ExerciseDraft(
     val exercise: ExerciseEntity,
     val sets: String = "3",
-    val reps: String = "10",
-    val rest: String = "60",
+    val reps: String = exercise.defaultTarget(),
+    val rest: String = (exercise.defaultRestSec ?: 60).toString(),
     val superset: String? = null
 )
 
@@ -87,9 +92,10 @@ private data class ExerciseDraft(
 @Composable
 fun AddExercisesScreen(
     repository: WorkoutRepository,
-    sessionId: Long,
+    sessionId: Long? = null,
     onBack: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    onMenuSaved: (String) -> Unit = { onDone() }
 ) {
     val exercises by repository.observeExercises().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -101,6 +107,7 @@ fun AddExercisesScreen(
     var equipmentFilter by remember { mutableStateOf<String?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
     var showSaveMenuDialog by remember { mutableStateOf(false) }
+    var savingMenu by remember { mutableStateOf(false) }
 
     val selectedIds = remember { mutableStateListOf<Long>() }
     val drafts = remember { mutableStateListOf<ExerciseDraft>() }
@@ -108,7 +115,7 @@ fun AddExercisesScreen(
     val filtered = remember(exercises, search, partFilter, equipmentFilter) {
         val keyword = search.trim()
         exercises.filter { exercise ->
-            (keyword.isBlank() || exercise.name.contains(keyword, ignoreCase = true)) &&
+            (keyword.isBlank() || exercise.matchesName(keyword)) &&
                 (partFilter == null ||
                     muscleGroupsIn(exercise.parts, limit = 10).contains(partFilter)) &&
                 (equipmentFilter == null ||
@@ -131,7 +138,7 @@ fun AddExercisesScreen(
     }
 
     fun confirm() {
-        if (drafts.isEmpty()) return
+        if (sessionId == null || drafts.isEmpty()) return
         val counts = drafts.mapNotNull { it.superset }.groupingBy { it }.eachCount()
         val items = drafts.map { draft ->
             NewEntryInput(
@@ -154,7 +161,15 @@ fun AddExercisesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (step == AddStep.PICK) "新增動作" else "設定組次") },
+                title = {
+                    Text(
+                        when {
+                            step == AddStep.CONFIGURE -> "設定組次"
+                            sessionId == null -> "自填菜單"
+                            else -> "新增動作"
+                        }
+                    )
+                },
                 colors = komugiTopAppBarColors(),
                 navigationIcon = {
                     IconButton(
@@ -196,7 +211,7 @@ fun AddExercisesScreen(
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.weight(1f)
                     )
-                    if (step == AddStep.CONFIGURE) {
+                    if (step == AddStep.CONFIGURE && sessionId != null) {
                         OutlinedButton(
                             onClick = { showSaveMenuDialog = true },
                             enabled = drafts.isNotEmpty(),
@@ -209,7 +224,11 @@ fun AddExercisesScreen(
                     Button(
                         elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize),
                         onClick = {
-                            if (step == AddStep.PICK) proceed() else confirm()
+                            when {
+                                step == AddStep.PICK -> proceed()
+                                sessionId == null -> showSaveMenuDialog = true
+                                else -> confirm()
+                            }
                         },
                         enabled = if (step == AddStep.PICK) {
                             selectedIds.isNotEmpty()
@@ -220,10 +239,10 @@ fun AddExercisesScreen(
                         border = BorderStroke(1.5.dp, LedgerInk)
                     ) {
                         Text(
-                            if (step == AddStep.PICK) {
-                                "下一步（${selectedIds.size}）"
-                            } else {
-                                "加入訓練（${drafts.size}）"
+                            when {
+                                step == AddStep.PICK -> "下一步（${selectedIds.size}）"
+                                sessionId == null -> "命名並儲存"
+                                else -> "加入訓練（${drafts.size}）"
                             }
                         )
                     }
@@ -281,7 +300,9 @@ fun AddExercisesScreen(
 
     if (showSaveMenuDialog) {
         SaveMenuDialog(
-            onDismiss = { showSaveMenuDialog = false },
+            forSession = sessionId != null,
+            saving = savingMenu,
+            onDismiss = { if (!savingMenu) showSaveMenuDialog = false },
             onConfirm = { name, alsoAdd ->
                 val counts = drafts.mapNotNull { it.superset }
                     .groupingBy { it }
@@ -301,10 +322,19 @@ fun AddExercisesScreen(
                         supersetKey = it.superset
                     )
                 }
-                showSaveMenuDialog = false
+                savingMenu = true
                 scope.launch {
-                    repository.createCustomMenu(name, null, menuItems)
-                    if (alsoAdd) {
+                    val menuId = try {
+                        repository.createCustomMenu(name, null, menuItems)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        savingMenu = false
+                        Toast.makeText(context, "無法儲存菜單", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    val addToSession = alsoAdd && sessionId != null
+                    if (addToSession) {
                         repository.addEntries(
                             sessionId,
                             normalized.map {
@@ -323,10 +353,12 @@ fun AddExercisesScreen(
                     }
                     Toast.makeText(
                         context,
-                        if (alsoAdd) "已存為菜單並加入訓練" else "已存為自訂菜單",
+                        if (addToSession) "已存為菜單並加入訓練" else "已存為自訂菜單",
                         Toast.LENGTH_SHORT
                     ).show()
-                    onDone()
+                    savingMenu = false
+                    showSaveMenuDialog = false
+                    onMenuSaved(menuId)
                 }
             }
         )
@@ -461,7 +493,7 @@ private fun ExercisePickRow(
         Checkbox(checked = checked, onCheckedChange = { onToggle() })
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(exercise.name, style = MaterialTheme.typography.titleMedium)
+                ExerciseTitle(exercise.name, exercise.parts, Modifier.weight(1f, fill = false))
                 if (exercise.isCustom) {
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -547,7 +579,7 @@ private fun DraftCard(
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(draft.exercise.name, style = MaterialTheme.typography.titleMedium)
+                    ExerciseTitle(draft.exercise.name, draft.exercise.parts)
                     val meta = listOfNotNull(draft.exercise.parts, draft.exercise.equipment)
                         .joinToString(" · ")
                     if (meta.isNotBlank()) {
@@ -575,7 +607,7 @@ private fun DraftCard(
                 OutlinedTextField(
                     value = draft.reps,
                     onValueChange = { onChange(draft.copy(reps = it)) },
-                    label = { Text("次數／秒") },
+                    label = { Text("目標與單位") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -671,11 +703,13 @@ private fun CustomExerciseDialog(
 
 @Composable
 private fun SaveMenuDialog(
+    forSession: Boolean,
+    saving: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, Boolean) -> Unit
 ) {
-    var name by remember { mutableStateOf("我的課表") }
-    var alsoAdd by remember { mutableStateOf(true) }
+    var name by rememberSaveable { mutableStateOf(if (forSession) "我的課表" else "") }
+    var alsoAdd by rememberSaveable { mutableStateOf(forSession) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -686,25 +720,28 @@ private fun SaveMenuDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("菜單名稱") },
+                    enabled = !saving,
                     singleLine = true
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { alsoAdd = !alsoAdd }
-                ) {
-                    Checkbox(checked = alsoAdd, onCheckedChange = { alsoAdd = it })
-                    Text("同時加入本次訓練")
+                if (forSession) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable(enabled = !saving) { alsoAdd = !alsoAdd }
+                    ) {
+                        Checkbox(checked = alsoAdd, onCheckedChange = { alsoAdd = it }, enabled = !saving)
+                        Text("同時加入本次訓練")
+                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(name.trim(), alsoAdd) },
-                enabled = name.isNotBlank()
+                enabled = !saving && name.isNotBlank()
             ) { Text("儲存") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss, enabled = !saving) { Text("取消") }
         }
     )
 }

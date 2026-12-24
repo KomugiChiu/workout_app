@@ -1,5 +1,7 @@
 package com.komugi.workout.ui.guide
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,14 +33,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.MenuSummary
 import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * 書本課表分組：照書（第 3 章＋第 13 章）原順序排列。
@@ -168,13 +174,13 @@ val BOOK_PLAN_GROUPS: List<BookPlanGroup> = listOf(
 )
 
 @Composable
-fun BookPlanGroupCard(
+private fun BookPlanGroupCard(
     group: BookPlanGroup,
     summaries: Map<String, MenuSummary>,
     forceExpanded: Boolean,
-    onOpenReference: (String) -> Unit,
-    onOpenTemplate: (String) -> Unit,
-    modifier: Modifier = Modifier
+    choosingToLoad: Boolean,
+    loading: Boolean,
+    onSelect: (MenuSummary) -> Unit
 ) {
     var expanded by remember(group.key) { mutableStateOf(false) }
     val isExpanded = expanded || forceExpanded
@@ -183,7 +189,7 @@ fun BookPlanGroupCard(
     }
     LedgerCard(
         onClick = { expanded = !expanded },
-        modifier = modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,7 +221,7 @@ fun BookPlanGroupCard(
                                         summary.menu.name,
                                         style = MaterialTheme.typography.bodyMedium
                                     )
-                                    if (summary.menu.isTemplate) {
+                                    if (summary.menu.isTemplate && !choosingToLoad) {
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             "可調整",
@@ -231,15 +237,16 @@ fun BookPlanGroupCard(
                                 )
                             }
                             TextButton(
-                                onClick = {
-                                    if (summary.menu.isTemplate) {
-                                        onOpenTemplate(summary.menu.id)
-                                    } else {
-                                        onOpenReference(summary.menu.id)
-                                    }
-                                }
+                                onClick = { onSelect(summary) },
+                                enabled = !loading && (!choosingToLoad || summary.exerciseCount > 0)
                             ) {
-                                Text(if (summary.menu.isTemplate) "前往調整" else "查看")
+                                Text(
+                                    when {
+                                        choosingToLoad -> "載入"
+                                        summary.menu.isTemplate -> "前往調整"
+                                        else -> "查看"
+                                    }
+                                )
                             }
                         }
                     }
@@ -318,10 +325,14 @@ private fun DataHubEntry(
 fun BookPlansScreen(
     repository: WorkoutRepository,
     onBack: () -> Unit,
-    onOpenReferenceMenu: (String) -> Unit,
-    onOpenTemplateMenu: (String) -> Unit
+    choosingToLoad: Boolean,
+    onOpenMenu: (menuId: String, isTemplate: Boolean) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    BackHandler(enabled = loading) {}
     val menuSummaries by repository.observeMenuSummaries().collectAsState(initial = emptyList())
     val summariesById = remember(menuSummaries) {
         menuSummaries.associateBy { it.menu.id }
@@ -343,13 +354,36 @@ fun BookPlansScreen(
             group.menuIds.any { planSummaries.containsKey(it) }
         }
     }
+
+    fun selectMenu(summary: MenuSummary) {
+        if (!choosingToLoad) {
+            onOpenMenu(summary.menu.id, summary.menu.isTemplate)
+            return
+        }
+        if (loading) return
+        loading = true
+        scope.launch {
+            val menuId = try {
+                repository.createMenuFromBook(summary.menu.id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                loading = false
+                Toast.makeText(context, "無法載入菜單", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            loading = false
+            onOpenMenu(menuId, false)
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("書本課表") },
+                title = { Text(if (choosingToLoad) "選擇書本菜單" else "書本課表") },
                 colors = komugiTopAppBarColors(),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !loading) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "返回"
@@ -398,20 +432,23 @@ fun BookPlansScreen(
                     contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        Text(
-                            "出自《Big Book of Exercises》· 僅供參考",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    if (!choosingToLoad) {
+                        item {
+                            Text(
+                                "出自《Big Book of Exercises》· 僅供參考",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     items(matchingGroups, key = { it.key }) { group ->
                         BookPlanGroupCard(
                             group = group,
                             summaries = planSummaries,
                             forceExpanded = keyword.isNotBlank(),
-                            onOpenReference = onOpenReferenceMenu,
-                            onOpenTemplate = onOpenTemplateMenu
+                            choosingToLoad = choosingToLoad,
+                            loading = loading,
+                            onSelect = ::selectMenu
                         )
                     }
                 }

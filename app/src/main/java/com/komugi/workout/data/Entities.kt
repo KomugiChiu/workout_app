@@ -64,7 +64,29 @@ data class SetEntity(
     val weightKg: Double? = null,
     val reps: Int? = null,
     val durationSec: Int? = null,
-    val isBodyweight: Boolean = false
+    val isBodyweight: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "1") val loadCount: Int = 1,
+    val rightCount: Int? = null,
+    val steps: Int? = null,
+    val meters: Double? = null,
+    val resistance: String? = null,
+    val holdSec: Int? = null
+)
+
+val SetEntity.isRecorded: Boolean
+    get() = weightKg != null || reps != null || durationSec != null || isBodyweight ||
+        steps != null || meters != null || rightCount != null || holdSec != null
+
+data class PreviousSetRow(
+    val currentId: Long,
+    val historySessionId: Long,
+    val day: Long,
+    @Embedded val set: SetEntity
+)
+
+data class EntrySetCount(
+    @Embedded val entry: EntryEntity,
+    val recorded: Int
 )
 
 data class SessionSummary(
@@ -72,17 +94,31 @@ data class SessionSummary(
     val entryCount: Int
 )
 
+/** 每個訓練動作的部位與已記錄組數，用於月曆肌群標記與近 28 天統計。 */
+data class SessionEntryPartRow(
+    val sessionId: Long,
+    val dateEpochDay: Long,
+    val entryId: Long?,
+    val entryName: String?,
+    val exerciseId: Long?,
+    val targetParts: String?,
+    val setCount: Int
+)
+
+data class TrainingPartRow(
+    val sessionId: Long,
+    val dateEpochDay: Long,
+    val parts: String?,
+    val setCount: Int
+)
+
 /** 單一動作的歷史組數（跨訓練紀錄），用於動作進度頁。 */
 data class ExerciseSetRow(
     val sessionId: Long,
     val dateEpochDay: Long,
     val menuName: String?,
-    val entryId: Long,
     val entryName: String,
-    val weightKg: Double?,
-    val reps: Int?,
-    val durationSec: Int?,
-    val isBodyweight: Boolean
+    @Embedded val set: SetEntity
 )
 
 @Entity(
@@ -118,7 +154,11 @@ data class ExerciseEntity(
     val movementType: String? = null,
     val difficulty: String? = null,
     val instructions: String? = null,
-    val warning: String? = null
+    val warning: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
+    val defaultRestSec: Int? = null,
+    val personalNote: String? = null,
+    val aliases: String? = null
 )
 
 @Entity(tableName = "menus")

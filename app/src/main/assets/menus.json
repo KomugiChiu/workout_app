@@ -9,7 +9,7 @@
         "equipment": "自重",
         "parts": "核心、肩、臀",
         "sets": "3",
-        "reps": "12",
+        "reps": "30 秒",
         "rest": "60",
         "slot": "1",
         "role": "核心穩定",
@@ -261,7 +261,7 @@
         "equipment": "自重、凳子",
         "parts": "股四頭、臀大肌、核心",
         "sets": "3",
-        "reps": "10–12",
+        "reps": "10–12/邊",
         "rest": "60"
       },
       {
@@ -1379,7 +1379,7 @@
         "equipment": "4–6kg×2",
         "parts": "股四頭、臀大肌、腿後腱、核心",
         "sets": "3",
-        "reps": "10",
+        "reps": "10/邊",
         "rest": "60–90 秒",
         "superset": "1"
       },
@@ -3025,7 +3025,7 @@
         "equipment": "4–6kg×2",
         "parts": "股四頭、臀大肌、腿後腱、核心",
         "sets": "2",
-        "reps": "8",
+        "reps": "8/邊",
         "rest": "0"
       },
       {
@@ -3492,7 +3492,7 @@
         "equipment": "自重",
         "parts": "腹斜肌、臀中肌",
         "sets": "2",
-        "reps": "30-sec hold",
+        "reps": "30 秒",
         "rest": "30 秒",
         "superset": "2"
       },
@@ -3582,7 +3582,7 @@
         "equipment": "自重",
         "parts": "核心、肩、臀",
         "sets": "2",
-        "reps": "30-sec hold",
+        "reps": "30 秒",
         "rest": "30 秒",
         "superset": "2"
       },
@@ -3663,7 +3663,7 @@
         "equipment": "自重",
         "parts": "腹斜肌、臀中肌",
         "sets": "2",
-        "reps": "30-sec hold",
+        "reps": "30 秒",
         "rest": "30 秒",
         "superset": "2"
       },
@@ -3753,7 +3753,7 @@
         "equipment": "自重",
         "parts": "核心、肩、臀",
         "sets": "2",
-        "reps": "30-sec hold",
+        "reps": "30 秒",
         "rest": "30 秒",
         "superset": "2"
       },

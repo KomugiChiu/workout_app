@@ -23,7 +23,6 @@ class KomugiApp : Application() {
         RestTimer.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             repository.ensureSeeded()
-            repository.ensureBodyMetricSeed()
         }
     }
 }

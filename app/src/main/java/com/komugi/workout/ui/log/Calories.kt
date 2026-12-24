@@ -1,5 +1,7 @@
 package com.komugi.workout.ui.log
 
+import com.komugi.workout.data.*
+
 import com.komugi.workout.data.BodyMetricEntity
 import com.komugi.workout.data.EntryUi
 import com.komugi.workout.data.SetEntity
@@ -22,7 +24,7 @@ object Calories {
     /** 休息／組間的 MET（低強度活動）。 */
     const val REST_MET = 1.5
 
-    /** 找不到體重記錄時的備援（與身體數據種子值一致）。 */
+    /** 找不到體重記錄時的備援（僅用於估算，不寫入身體數據）。 */
     const val FALLBACK_WEIGHT_KG = 70.1
 
     /** 沒有部位資訊時的一般阻力訓練 MET。 */
@@ -51,23 +53,23 @@ object Calories {
 
     /** 單組的動作時間（秒）：優先實際計時，否則用次數 × 每下秒數。 */
     fun workSeconds(set: SetEntity): Int =
-        set.durationSec?.takeIf { it > 0 }
-            ?: ((set.reps ?: 0) * SECONDS_PER_REP).toInt()
+        set.totalSeconds.takeIf { it > 0 }
+            ?: (set.totalReps * SECONDS_PER_REP).toInt() + (set.holdSec ?: 0) * 3 * set.totalReps
 
     /** 動作的休息總時間（秒）：組間休息 ×（組數−1）。「0」＝直上，不計休息。 */
     fun restSeconds(entry: EntryUi): Int {
         if (TargetParser.firstNumberAtStart(entry.entry.restSec) == 0.0) return 0
         val perRest = TargetParser.restSeconds(entry.entry.restSec) ?: return 0
-        val gaps = (entry.sets.size - 1).coerceAtLeast(0)
+        val gaps = (entry.recorded.size - 1).coerceAtLeast(0)
         return perRest * gaps
     }
 
     /** 單一動作的估算熱量（kcal）。 */
     fun entryKcal(entry: EntryUi, weightKg: Double): Double {
-        if (entry.sets.isEmpty()) return 0.0
+        if (entry.recorded.isEmpty()) return 0.0
         val weight = weightKg.takeIf { it > 0 } ?: FALLBACK_WEIGHT_KG
         val met = metForParts(entry.entry.targetParts)
-        val workHours = entry.sets.sumOf { workSeconds(it) } / 3600.0
+        val workHours = entry.recorded.sumOf { workSeconds(it) } / 3600.0
         val restHours = restSeconds(entry) / 3600.0
         return met * weight * workHours + REST_MET * weight * restHours
     }

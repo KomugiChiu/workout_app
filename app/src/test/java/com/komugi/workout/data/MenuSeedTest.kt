@@ -32,7 +32,7 @@ class MenuSeedTest {
         assertEquals(expectedSupersets, plan.exercises.map { it.superset })
         plan.exercises.forEach { exercise ->
             assertEquals("3", exercise.sets)
-            assertEquals("12", exercise.reps)
+            assertEquals(if (exercise.name == "平板支撐") "30 秒" else "12", exercise.reps)
             assertEquals("60", exercise.rest)
             assertNotNull(exercise.role)
             assertNotNull(exercise.laterality)

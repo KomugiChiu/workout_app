@@ -1,5 +1,6 @@
 package com.komugi.workout.data
 
+import java.util.Base64
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -15,7 +16,7 @@ data class BackupFile(
     val bodyMetrics: List<BackupBodyMetric> = emptyList()
 ) {
     companion object {
-        const val BACKUP_VERSION = 1
+        const val BACKUP_VERSION = 2
     }
 }
 
@@ -26,6 +27,24 @@ fun BackupFile.requireImportable() {
     require(exercises.isNotEmpty()) {
         "備份檔沒有動作資料，已取消匯入。"
     }
+    require(sets.all { it.loadCount in 1..2 && (it.meters == null || (it.meters.isFinite() && it.meters >= 0)) } &&
+        exercises.all { it.defaultRestSec == null || it.defaultRestSec in 0..600 }
+    ) { "備份檔的計量或休息設定無效。" }
+    val exerciseIds = exercises.map { it.id }.toSet()
+    val menuIds = menus.map { it.id }.toSet()
+    val sessionIds = sessions.map { it.id }.toSet()
+    val entryIds = entries.map { it.id }.toSet()
+    require(exerciseIds.size == exercises.size && menuIds.size == menus.size &&
+        sessionIds.size == sessions.size && entryIds.size == entries.size &&
+        sets.map { it.id }.toSet().size == sets.size &&
+        exercises.distinctBy { it.name }.size == exercises.size &&
+        bodyMetrics.distinctBy { it.dateEpochDay }.size == bodyMetrics.size &&
+        bodyMetrics.distinctBy { it.id }.size == bodyMetrics.size &&
+        menuExercises.filter { it.id != 0L }.groupingBy { it.id }.eachCount().values.all { it == 1 }
+    ) { "備份檔含重複資料，已取消匯入。" }
+    require(entries.all { it.sessionId in sessionIds } && sets.all { it.entryId in entryIds } &&
+        menuExercises.all { it.menuId in menuIds && it.exerciseId in exerciseIds }
+    ) { "備份檔缺少對應的訓練、菜單或動作，已取消匯入。" }
 }
 
 @Serializable
@@ -42,7 +61,11 @@ data class BackupExercise(
     val movementType: String? = null,
     val difficulty: String? = null,
     val instructions: String? = null,
-    val warning: String? = null
+    val warning: String? = null,
+    val favorite: Boolean = false,
+    val defaultRestSec: Int? = null,
+    val personalNote: String? = null,
+    val aliases: String? = null
 )
 
 @Serializable
@@ -110,7 +133,13 @@ data class BackupSet(
     val weightKg: Double? = null,
     val reps: Int? = null,
     val durationSec: Int? = null,
-    val isBodyweight: Boolean = false
+    val isBodyweight: Boolean = false,
+    val loadCount: Int = 1,
+    val rightCount: Int? = null,
+    val steps: Int? = null,
+    val meters: Double? = null,
+    val resistance: String? = null,
+    val holdSec: Int? = null
 )
 
 @Serializable
@@ -136,7 +165,11 @@ fun ExerciseEntity.toBackup(): BackupExercise = BackupExercise(
     movementType = movementType,
     difficulty = difficulty,
     instructions = instructions,
-    warning = warning
+    warning = warning,
+    favorite = favorite,
+    defaultRestSec = defaultRestSec,
+    personalNote = personalNote,
+    aliases = aliases
 )
 
 fun BackupExercise.toEntity(): ExerciseEntity = ExerciseEntity(
@@ -152,7 +185,11 @@ fun BackupExercise.toEntity(): ExerciseEntity = ExerciseEntity(
     movementType = movementType,
     difficulty = difficulty,
     instructions = instructions,
-    warning = warning
+    warning = warning,
+    favorite = favorite,
+    defaultRestSec = defaultRestSec,
+    personalNote = personalNote,
+    aliases = aliases
 )
 
 fun MenuEntity.toBackup(): BackupMenu = BackupMenu(
@@ -268,7 +305,13 @@ fun SetEntity.toBackup(): BackupSet = BackupSet(
     weightKg = weightKg,
     reps = reps,
     durationSec = durationSec,
-    isBodyweight = isBodyweight
+    isBodyweight = isBodyweight,
+    loadCount = loadCount,
+    rightCount = rightCount,
+    steps = steps,
+    meters = meters,
+    resistance = resistance,
+    holdSec = holdSec
 )
 
 fun BackupSet.toEntity(): SetEntity = SetEntity(
@@ -278,7 +321,13 @@ fun BackupSet.toEntity(): SetEntity = SetEntity(
     weightKg = weightKg,
     reps = reps,
     durationSec = durationSec,
-    isBodyweight = isBodyweight
+    isBodyweight = isBodyweight,
+    loadCount = loadCount,
+    rightCount = rightCount,
+    steps = steps,
+    meters = meters,
+    resistance = resistance,
+    holdSec = holdSec
 )
 
 fun BodyMetricEntity.toBackup(): BackupBodyMetric = BackupBodyMetric(
@@ -298,3 +347,10 @@ fun BackupBodyMetric.toEntity(): BodyMetricEntity = BodyMetricEntity(
     note = note,
     createdAt = createdAt
 )
+
+// 分段保存，避免單一資料列超過 Android CursorWindow 的讀取上限。
+internal fun encodeRestore(text: String): List<String> =
+    Base64.getEncoder().encodeToString(text.toByteArray()).chunked(256 * 1024)
+
+internal fun decodeRestore(chunks: List<String>): String =
+    Base64.getDecoder().decode(chunks.joinToString("")).decodeToString()

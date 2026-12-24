@@ -1,5 +1,7 @@
 package com.komugi.workout.ui.log
 
+import com.komugi.workout.data.*
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import com.komugi.workout.data.EntryEntity
 import com.komugi.workout.data.ExerciseEntity
 import com.komugi.workout.data.ExerciseSetRow
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.ExerciseTitle
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.formatEpochDay
@@ -67,6 +70,8 @@ private data class ExerciseSession(
     val menuName: String?,
     val sets: List<ExerciseSetRow>,
     val totalReps: Int,
+    val steps: Int,
+    val distance: Double,
     val totalDuration: Int,
     val volume: Double,
     val maxWeight: Double?
@@ -82,6 +87,7 @@ private enum class ProgressMetric(val label: String) {
     MAX_WEIGHT("最高重量"),
     VOLUME("訓練量"),
     REPS("總次數"),
+    STEPS("總步數"), DISTANCE("總距離"),
     DURATION("總時間")
 }
 
@@ -149,10 +155,10 @@ fun ExerciseProgressScreen(
         val points = remember(sessions, period, metric) {
             buildChartPoints(sessions, period, metric)
         }
-        val totalReps = rows.sumOf { it.reps ?: 0 }
+        val totalReps = rows.sumOf { it.set.totalReps }
         val totalVolume = sessions.sumOf { it.volume }
         val totalDuration = sessions.sumOf { it.totalDuration }
-        val bestReps = rows.maxOfOrNull { it.reps ?: 0 } ?: 0
+        val bestReps = rows.maxOfOrNull { it.set.totalReps } ?: 0
         val pr = sessions.mapNotNull { it.maxWeight }.maxOrNull()
 
         LazyColumn(
@@ -238,7 +244,7 @@ private fun ExerciseHeaderCard(
     val meta = listOfNotNull(parts, entry.equipment).joinToString(" · ")
     LedgerCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text(entry.name, style = MaterialTheme.typography.headlineSmall)
+            ExerciseTitle(entry.name, parts, style = MaterialTheme.typography.headlineSmall)
             if (meta.isNotBlank()) {
                 Text(
                     meta,
@@ -283,8 +289,16 @@ private fun ExerciseStatsCard(
             Spacer(Modifier.height(14.dp))
             Row {
                 ProgressStat(
-                    label = "總次數",
-                    value = "$totalReps 下",
+                    label = when {
+                        sessions.any { it.distance > 0 } -> "總距離"
+                        sessions.any { it.steps > 0 } -> "總步數"
+                        else -> "總次數"
+                    },
+                    value = when {
+                        sessions.any { it.distance > 0 } -> "${formatWeight(sessions.sumOf { it.distance })} 公尺"
+                        sessions.any { it.steps > 0 } -> "${sessions.sumOf { it.steps }} 步"
+                        else -> "$totalReps 下"
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 ProgressStat(
@@ -588,6 +602,8 @@ private fun SessionHistoryCard(session: ExerciseSession, pr: Double?) {
             }
             Spacer(Modifier.height(4.dp))
             val summary = buildList {
+                if (session.steps > 0) add("${session.steps} 步")
+                if (session.distance > 0) add("${formatWeight(session.distance)} 公尺")
                 if (session.totalReps > 0) add("${session.totalReps} 下")
                 session.maxWeight?.let { add("最高 ${formatWeight(it)} kg") }
                 if (session.volume > 0) add("訓練量 ${formatVolumeValue(session.volume)} kg")
@@ -639,10 +655,12 @@ private fun buildSessions(rows: List<ExerciseSetRow>): List<ExerciseSession> =
                 dateEpochDay = list.first().dateEpochDay,
                 menuName = list.first().menuName,
                 sets = list,
-                totalReps = list.sumOf { it.reps ?: 0 },
-                totalDuration = list.sumOf { it.durationSec ?: 0 },
-                volume = list.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) },
-                maxWeight = list.mapNotNull { it.weightKg }.maxOrNull()
+                totalReps = list.sumOf { it.set.totalReps },
+                steps = list.sumOf { it.set.totalSteps },
+                distance = list.sumOf { it.set.meters ?: 0.0 },
+                totalDuration = list.sumOf { it.set.totalSeconds },
+                volume = list.sumOf { it.set.volumeKg },
+                maxWeight = list.mapNotNull { it.set.totalLoad }.maxOrNull()
             )
         }
         .sortedWith(compareBy({ it.dateEpochDay }, { it.sessionId }))
@@ -654,8 +672,10 @@ private fun availableMetrics(sessions: List<ExerciseSession>): List<ProgressMetr
     return buildList {
         if (hasWeight) {
             add(ProgressMetric.MAX_WEIGHT)
-            add(ProgressMetric.VOLUME)
+            if (sessions.any { it.volume > 0 }) add(ProgressMetric.VOLUME)
         }
+        if (sessions.any { it.steps > 0 }) add(ProgressMetric.STEPS)
+        if (sessions.any { it.distance > 0 }) add(ProgressMetric.DISTANCE)
         if (hasReps) add(ProgressMetric.REPS)
         if (hasDuration) add(ProgressMetric.DURATION)
     }.ifEmpty { listOf(ProgressMetric.REPS) }
@@ -664,6 +684,8 @@ private fun availableMetrics(sessions: List<ExerciseSession>): List<ProgressMetr
 private fun metricValue(session: ExerciseSession, metric: ProgressMetric): Double = when (metric) {
     ProgressMetric.MAX_WEIGHT -> session.maxWeight ?: 0.0
     ProgressMetric.VOLUME -> session.volume
+    ProgressMetric.STEPS -> session.steps.toDouble()
+    ProgressMetric.DISTANCE -> session.distance
     ProgressMetric.REPS -> session.totalReps.toDouble()
     ProgressMetric.DURATION -> session.totalDuration.toDouble()
 }
@@ -688,6 +710,8 @@ private fun buildChartPoints(
         val value = when (metric) {
             ProgressMetric.MAX_WEIGHT -> list.mapNotNull { it.maxWeight }.maxOrNull() ?: 0.0
             ProgressMetric.VOLUME -> list.sumOf { it.volume }
+            ProgressMetric.STEPS -> list.sumOf { it.steps }.toDouble()
+            ProgressMetric.DISTANCE -> list.sumOf { it.distance }
             ProgressMetric.REPS -> list.sumOf { it.totalReps }.toDouble()
             ProgressMetric.DURATION -> list.sumOf { it.totalDuration }.toDouble()
         }
@@ -732,6 +756,8 @@ private fun deltaText(
 private fun formatMetric(value: Double, metric: ProgressMetric): String = when (metric) {
     ProgressMetric.MAX_WEIGHT -> "${formatWeight(value)} kg"
     ProgressMetric.VOLUME -> "${formatVolumeValue(value)} kg"
+    ProgressMetric.STEPS -> "${value.roundToInt()} 步"
+    ProgressMetric.DISTANCE -> "${formatWeight(value)} 公尺"
     ProgressMetric.REPS -> "${value.roundToInt()} 下"
     ProgressMetric.DURATION -> formatDurationValue(value.roundToInt())
 }
@@ -746,15 +772,4 @@ private fun formatDurationValue(seconds: Int): String =
         "$seconds 秒"
     }
 
-private fun setLabel(set: ExerciseSetRow): String {
-    val parts = buildList {
-        if (set.isBodyweight) {
-            add("自重")
-        } else {
-            set.weightKg?.let { add("${formatWeight(it)} kg") }
-        }
-        set.reps?.let { add("$it 下") }
-        set.durationSec?.let { add("$it 秒") }
-    }
-    return if (parts.isEmpty()) "—" else parts.joinToString(" × ")
-}
+private fun setLabel(set: ExerciseSetRow): String = set.set.performance().ifBlank { "—" }

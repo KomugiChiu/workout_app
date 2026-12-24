@@ -50,7 +50,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import com.komugi.workout.data.BackupFile
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.log.RestTimer
+import java.time.Instant
+import java.time.ZoneId
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerShadowSize
@@ -106,33 +110,68 @@ fun SettingsScreen(
         }
     }
 
-    fun importBackup(uri: Uri) {
+    val hasRestore by remember(repository) { repository.observeRestoreAvailable() }
+        .collectAsState(initial = false)
+    var preview by remember { mutableStateOf<BackupFile?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun backupTask(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
         scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val text = context.contentResolver
-                        .openInputStream(uri)
-                        ?.bufferedReader()
-                        ?.use { it.readText() }
-                        ?: error("無法讀取檔案")
-                    repository.importBackupJson(text)
-                }
-            }.onSuccess {
-                Toast.makeText(context, "已匯入備份", Toast.LENGTH_SHORT).show()
-            }.onFailure {
-                Toast.makeText(
-                    context,
-                    "匯入失敗：${it.message ?: "未知錯誤"}",
-                    Toast.LENGTH_LONG
-                ).show()
+            try {
+                block()
+            } catch (error: Exception) {
+                Toast.makeText(context, "備份操作失敗：${error.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
             }
         }
+    }
+
+    fun previewImport(uri: Uri?) = backupTask {
+        preview = withContext(Dispatchers.IO) {
+            if (uri == null) repository.previewRestore()
+            else {
+                val text = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.use { it.readText() } ?: error("無法讀取檔案")
+                repository.previewBackup(text)
+            }
+        }
+    }
+
+    preview?.let { backup ->
+        val date = if (backup.exportedAt > 0) {
+            Instant.ofEpochMilli(backup.exportedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        } else "未知"
+        AlertDialog(
+            onDismissRequest = { preview = null },
+            title = { Text("確認還原備份？") },
+            text = {
+                Text(
+                    "備份日期　$date\n訓練 ${backup.sessions.size} 筆 · 組數 ${backup.sets.size} 筆\n" +
+                        "自訂菜單 ${backup.menus.count { it.isCustom }} 份 · 身體數據 ${backup.bodyMetrics.size} 筆\n\n" +
+                        "會覆蓋目前資料，並保留覆蓋前的本機副本。只保留最近一次。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    preview = null
+                    backupTask {
+                        withContext(Dispatchers.IO) { repository.importBackup(backup) }
+                        RestTimer.skip()
+                        Toast.makeText(context, "已還原，可在選項復原", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("覆蓋並還原") }
+            },
+            dismissButton = { TextButton(onClick = { preview = null }) { Text("取消") } }
+        )
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) importBackup(uri)
+        if (uri != null) previewImport(uri)
     }
 
     Scaffold(
@@ -229,10 +268,17 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = { backupPrompt = BackupPrompt.IMPORT },
+                        enabled = !busy,
                         modifier = Modifier.weight(1f),
                         shape = LedgerControlShape
                     ) {
                         Text("匯入備份")
+                    }
+                }
+                if (busy) Text("處理中…")
+                if (hasRestore) {
+                    TextButton(onClick = { previewImport(null) }, enabled = !busy) {
+                        Text("復原至上次匯入前")
                     }
                 }
             }
@@ -277,7 +323,7 @@ fun SettingsScreen(
                     if (action == BackupPrompt.EXPORT) {
                         "將目前所有訓練、菜單、動作與身體數據匯出成 JSON 檔。"
                     } else {
-                        "匯入會覆蓋目前所有訓練、菜單、動作與身體數據，建議先匯出備份。"
+                        "選擇檔案後可先預覽，確認還原才會覆蓋資料。"
                     }
                 )
             },

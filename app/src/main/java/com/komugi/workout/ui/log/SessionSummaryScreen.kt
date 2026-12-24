@@ -1,5 +1,7 @@
 package com.komugi.workout.ui.log
 
+import com.komugi.workout.data.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.EntryEntity
 import com.komugi.workout.data.SessionUi
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.ExerciseTitle
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.MuscleGroup
 import com.komugi.workout.ui.components.MuscleMap
@@ -59,6 +62,8 @@ private data class EntryProgress(
     val totalDuration: Int,
     val volume: Double,
     val maxWeight: Double?,
+    val totalSteps: Int,
+    val distance: Double,
     val bodyweightSets: Int
 ) {
     val completion: Float =
@@ -81,19 +86,18 @@ private data class SessionStats(
 
 private fun computeStats(ui: SessionUi): SessionStats {
     val entries = ui.entries.map { entryUi ->
-        val target = TargetParser.firstNumberAtStart(entryUi.entry.targetSets)
-            ?.toInt()
-            ?.takeIf { it > 0 }
-            ?: entryUi.sets.size.coerceAtLeast(1)
+        val target = entryUi.goal
         EntryProgress(
             entry = entryUi.entry,
-            completedSets = entryUi.sets.size,
+            completedSets = entryUi.recorded.size,
             targetSets = target,
-            totalReps = entryUi.sets.sumOf { it.reps ?: 0 },
-            totalDuration = entryUi.sets.sumOf { it.durationSec ?: 0 },
-            volume = entryUi.sets.sumOf { (it.weightKg ?: 0.0) * (it.reps ?: 0) },
-            maxWeight = entryUi.sets.mapNotNull { it.weightKg }.maxOrNull(),
-            bodyweightSets = entryUi.sets.count { it.isBodyweight }
+            totalReps = entryUi.recorded.sumOf { it.totalReps },
+            totalDuration = entryUi.recorded.sumOf { it.totalSeconds },
+            volume = entryUi.recorded.sumOf { it.volumeKg },
+            maxWeight = entryUi.recorded.mapNotNull { it.totalLoad }.maxOrNull(),
+            totalSteps = entryUi.recorded.sumOf { it.totalSteps },
+            distance = entryUi.recorded.sumOf { it.meters ?: 0.0 },
+            bodyweightSets = entryUi.recorded.count { it.isBodyweight }
         )
     }
     val targetSum = entries.sumOf { it.targetSets }
@@ -131,7 +135,8 @@ fun SessionSummaryScreen(
     onBack: () -> Unit,
     onOpenExerciseHistory: (Long) -> Unit
 ) {
-    val ui by repository.observeSessionUi(sessionId).collectAsState(initial = null)
+    val ui by remember(sessionId) { repository.observeSessionUi(sessionId) }.collectAsState(initial = null)
+    val histories = rememberHistories(repository, sessionId)
 
     Scaffold(
         topBar = {
@@ -160,6 +165,10 @@ fun SessionSummaryScreen(
         }
 
         val stats = remember(data) { computeStats(data) }
+        val records = data.entries.mapNotNull { row ->
+            val personal = histories?.get(row.entry.id)?.records(row.recorded).orEmpty()
+            if (personal.isEmpty()) null else "${row.entry.name}　${personal.joinToString("、")}"
+        }
 
         LazyColumn(
             modifier = Modifier
@@ -169,6 +178,16 @@ fun SessionSummaryScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item { SummaryHero(data = data, stats = stats) }
+            if (records.isNotEmpty()) {
+                item {
+                    LedgerCard(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("本次個人紀錄", style = MaterialTheme.typography.titleMedium)
+                            records.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                    }
+                }
+            }
             item { SummaryStatsCard(stats = stats) }
             if (stats.muscleSets.isNotEmpty()) {
                 item { MuscleBalanceCard(stats = stats) }
@@ -251,6 +270,10 @@ private fun SummaryHero(data: SessionUi, stats: SessionStats) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (data.session.startedAt != null && data.session.finishedAt != null) {
+                    Text("訓練時間　${formatClockText(data.session.elapsedSeconds(data.session.finishedAt))}",
+                        style = MaterialTheme.typography.titleMedium)
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     summaryMessage(stats),
@@ -399,7 +422,7 @@ private fun EntryProgressCard(entry: EntryProgress, onClick: () -> Unit) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(entry.entry.name, style = MaterialTheme.typography.titleMedium)
+                    ExerciseTitle(entry.entry.name, entry.entry.targetParts)
                     val target = buildString {
                         entry.entry.targetSets?.let { append(TargetParser.displaySets(it)) }
                         entry.entry.targetReps?.let {
@@ -451,6 +474,8 @@ private fun EntryProgressCard(entry: EntryProgress, onClick: () -> Unit) {
                     add("${entry.completedSets}/${entry.targetSets} 組")
                 }
                 if (entry.totalReps > 0) add("${entry.totalReps} 下")
+                if (entry.totalSteps > 0) add("${entry.totalSteps} 步")
+                if (entry.distance > 0) add("${formatWeight(entry.distance)} 公尺")
                 entry.maxWeight?.let { add("最高 ${formatWeight(it)} kg") }
                 if (entry.bodyweightSets > 0) add("自重 ${entry.bodyweightSets} 組")
                 if (entry.totalDuration > 0) add(formatDuration(entry.totalDuration))

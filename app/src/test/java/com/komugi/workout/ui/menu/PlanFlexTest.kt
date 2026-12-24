@@ -76,6 +76,8 @@ class PlanFlexTest {
         val slot1 = applied.first { it.slotKey == "1" }
         assertEquals("鳥狗式", slot1.name)
         assertEquals("核心平衡", slot1.role)
+        assertEquals("12/邊", slot1.targetReps)
+        assertEquals("12/邊", applied.first { it.slotKey == "2A" }.targetReps)
     }
 
     @Test

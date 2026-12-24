@@ -5,9 +5,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,9 +19,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +39,91 @@ import com.komugi.workout.ui.theme.LocalAppTheme
 enum class MuscleGroup {
     CHEST, BACK, SHOULDERS, BICEPS, TRICEPS, FOREARMS, ARMS, CORE,
     GLUTES, QUADS, HAMSTRINGS, CALVES, FULL_BODY
+}
+
+/**
+ * 動作庫與月曆使用的主要肌群分類，固定色碼與課程色碼相同概念。
+ */
+enum class MajorMuscleGroup(val label: String, val color: Color) {
+    CHEST("胸", Color(0xFFE86A2C)),
+    BACK("背", Color(0xFF0E9594)),
+    LEGS("腿", Color(0xFF3E7CB1)),
+    SHOULDERS("肩", Color(0xFF9C5AA8)),
+    ARMS("臂", Color(0xFFD46A92)),
+    CORE("核心", Color(0xFF6D7F8F))
+}
+
+fun majorMuscleGroupOf(group: MuscleGroup): MajorMuscleGroup? = when (group) {
+    MuscleGroup.CHEST -> MajorMuscleGroup.CHEST
+    MuscleGroup.BACK -> MajorMuscleGroup.BACK
+    MuscleGroup.SHOULDERS -> MajorMuscleGroup.SHOULDERS
+    MuscleGroup.BICEPS,
+    MuscleGroup.TRICEPS,
+    MuscleGroup.FOREARMS,
+    MuscleGroup.ARMS -> MajorMuscleGroup.ARMS
+    MuscleGroup.CORE -> MajorMuscleGroup.CORE
+    MuscleGroup.GLUTES,
+    MuscleGroup.QUADS,
+    MuscleGroup.HAMSTRINGS,
+    MuscleGroup.CALVES -> MajorMuscleGroup.LEGS
+    MuscleGroup.FULL_BODY -> null
+}
+
+/**
+ * 部位文字涵蓋的所有主要肌群（依出現順序、去重）。
+ * 全身動作會展開括號內列出的部位。
+ */
+fun majorMuscleGroupsIn(
+    parts: String?,
+    limit: Int = MajorMuscleGroup.entries.size
+): List<MajorMuscleGroup> {
+    val text = parts?.trim().orEmpty()
+    if (text.isEmpty()) return emptyList()
+
+    val hits = mutableListOf<Pair<Int, MajorMuscleGroup>>()
+    MuscleKeywords.forEach { (keyword, group) ->
+        val major = majorMuscleGroupOf(group) ?: return@forEach
+        var index = text.indexOf(keyword)
+        while (index >= 0) {
+            hits.add(index to major)
+            index = text.indexOf(keyword, index + keyword.length)
+        }
+    }
+    val found = hits
+        .sortedBy { it.first }
+        .map { it.second }
+        .distinct()
+        .take(limit)
+    if (found.isNotEmpty()) return found
+    return if (text.contains("全身")) MajorMuscleGroup.entries.take(limit) else emptyList()
+}
+
+fun primaryMajorMuscleGroup(parts: String?): MajorMuscleGroup? =
+    majorMuscleGroupsIn(parts, limit = 1).firstOrNull()
+
+@Composable
+fun PrimaryMuscleDot(parts: String?) {
+    val group = remember(parts) { primaryMajorMuscleGroup(parts) } ?: return
+    Box(
+        Modifier
+            .padding(end = 8.dp)
+            .size(9.dp)
+            .background(group.color, CircleShape)
+            .semantics { contentDescription = "主要肌群：${group.label}" }
+    )
+}
+
+@Composable
+fun ExerciseTitle(
+    name: String,
+    parts: String?,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        PrimaryMuscleDot(parts)
+        Text(name, style = style)
+    }
 }
 
 private val MuscleKeywords = listOf(

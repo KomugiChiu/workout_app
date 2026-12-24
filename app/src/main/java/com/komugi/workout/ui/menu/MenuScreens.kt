@@ -61,6 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.komugi.workout.data.ExerciseEntity
+import com.komugi.workout.data.withExercise
+import com.komugi.workout.data.matchesName
+import com.komugi.workout.data.pattern
 import com.komugi.workout.data.MenuExerciseRow
 import com.komugi.workout.data.MenuSummary
 import com.komugi.workout.data.NewMenuExerciseInput
@@ -68,11 +71,13 @@ import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.data.resolveExerciseOverrides
 import com.komugi.workout.ui.components.ExerciseMeta
 import com.komugi.workout.ui.components.ExerciseRole
+import com.komugi.workout.ui.components.ExerciseTitle
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.components.SlotRecommendations
 import com.komugi.workout.ui.components.SlotRequirement
+import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.TargetParser
@@ -86,64 +91,82 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun MenuListScreen(
     repository: WorkoutRepository,
-    onOpenMenu: (String) -> Unit
+    onOpenMenu: (String) -> Unit,
+    onResumeSession: (Long) -> Unit,
+    onCreateMenu: () -> Unit,
+    onChooseBookMenu: () -> Unit
 ) {
+    val activeSessions by remember(repository) { repository.observeActiveSessions() }.collectAsState(initial = emptyList())
     val menus by repository.observeMenuSummaries().collectAsState(initial = emptyList())
-    // 書本參考課表只顯示在資料頁，這裡只留可訓練的菜單
-    val trainable = remember(menus) { menus.filterNot { it.menu.isReference } }
+    val templates = menus.filter { it.menu.isTemplate && !it.menu.isReference }
+    val custom = menus.filter { it.menu.isCustom && !it.menu.isReference && !it.menu.isTemplate }
+    var showAddMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(title = { Text("菜單") }, colors = komugiTopAppBarColors())
         }
     ) { padding ->
-        if (menus.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "載入課表…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(activeSessions, key = { "resume-${it.id}" }) { session ->
+                LedgerCard(Modifier.fillMaxWidth(), onClick = { onResumeSession(session.id) }) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(session.menuName ?: "自由訓練", style = MaterialTheme.typography.titleMedium)
+                            Text(formatEpochDay(session.dateEpochDay), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Text("繼續訓練", style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
-        } else {
-            val templates = trainable.filter { it.menu.isTemplate }
-            val others = trainable.filterNot { it.menu.isTemplate }
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (templates.isNotEmpty()) {
-                    item { MenuSectionHeader("訓練計畫") }
-                    items(templates, key = { it.menu.id }) { summary ->
-                        MenuCard(
-                            summary = summary,
-                            template = true,
-                            onOpenMenu = onOpenMenu
-                        )
+            if (templates.isNotEmpty()) {
+                item { MenuSectionHeader("訓練計畫") }
+                items(templates, key = { it.menu.id }) { summary ->
+                    MenuCard(summary, template = true, onOpenMenu = onOpenMenu)
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("其他菜單", style = MaterialTheme.typography.titleMedium)
+                    Box {
+                        TextButton(onClick = { showAddMenu = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("新增")
+                        }
+                        DropdownMenu(
+                            expanded = showAddMenu,
+                            onDismissRequest = { showAddMenu = false },
+                            shadowElevation = LedgerShadowSize
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("自填菜單") },
+                                onClick = {
+                                    showAddMenu = false
+                                    onCreateMenu()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("從書本菜單載入") },
+                                onClick = {
+                                    showAddMenu = false
+                                    onChooseBookMenu()
+                                }
+                            )
+                        }
                     }
                 }
-                if (others.isNotEmpty()) {
-                    item { MenuSectionHeader("其他菜單") }
-                    items(others, key = { it.menu.id }) { summary ->
-                        MenuCard(
-                            summary = summary,
-                            template = false,
-                            onOpenMenu = onOpenMenu
-                        )
-                    }
-                }
+            }
+            items(custom, key = { it.menu.id }) { summary ->
+                MenuCard(summary, template = false, onOpenMenu = onOpenMenu)
             }
         }
     }
@@ -435,10 +458,10 @@ fun MenuDetailScreen(
                 equipmentNote = equipmentFilter.joinToString("、"),
                 adjusted = hasEdits
             )
+            creating = false
             if (sessionId > 0) {
                 onSessionCreated(sessionId)
             } else {
-                creating = false
                 Toast.makeText(context, "建立紀錄失敗", Toast.LENGTH_SHORT).show()
             }
         }
@@ -480,9 +503,8 @@ fun MenuDetailScreen(
                 .filter { ExerciseRole.lateralityMatches(it, requirement.laterality) }
                 .filter { ExerciseMeta.equipmentCategoryList(it.equipment).any { category -> category in equipmentFilter } }
                 .sortedWith(
-                    compareByDescending<ExerciseEntity> {
-                        ExerciseRole.matchScore(it, requirement)
-                    }
+                    compareByDescending<ExerciseEntity> { it.pattern == current?.pattern && it.pattern != "其他" }
+                        .thenByDescending { ExerciseRole.matchScore(it, requirement) }
                         .thenBy {
                             recommendedNames.indexOf(it.name).let { index ->
                                 if (index >= 0) index else Int.MAX_VALUE
@@ -498,14 +520,7 @@ fun MenuDetailScreen(
             } else {
                 used.add(candidate.id)
                 changes += Triple(row.slotKey ?: row.name, row.name, candidate.name)
-                row.copy(
-                    exerciseId = candidate.id,
-                    name = candidate.name,
-                    equipment = candidate.equipment,
-                    parts = candidate.parts,
-                    videoUrl = candidate.videoUrl,
-                    guideId = candidate.guideId
-                )
+                row.withExercise(candidate)
             }
         }
         if (changes.isEmpty()) {
@@ -766,14 +781,7 @@ fun MenuDetailScreen(
                     it.menuExerciseId == row.menuExerciseId
                 }
                 if (index >= 0) {
-                    rowList[index] = row.copy(
-                        exerciseId = exercise.id,
-                        name = exercise.name,
-                        equipment = exercise.equipment,
-                        parts = exercise.parts,
-                        videoUrl = exercise.videoUrl,
-                        guideId = exercise.guideId
-                    )
+                    rowList[index] = row.withExercise(exercise)
                     draftTouched = true
                 }
                 swapTarget = null
@@ -950,7 +958,7 @@ private fun TemplateAdjustCard(
             Text("依今天器材調整", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Text(
-                "只換動作，不動組數、休息與配對順序。",
+                "保留組數、休息與配對順序，依新動作調整計量。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1030,7 +1038,7 @@ private fun MenuExerciseCard(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Text(row.name, style = MaterialTheme.typography.titleMedium)
+                    ExerciseTitle(row.name, row.parts)
                     row.supersetKey?.let {
                         Text(
                             "配對組 $it",
@@ -1109,6 +1117,7 @@ private fun ExerciseSwapSheet(
         SlotRecommendations.namesFor(requirement)
     }
     val cardioSlot = requirement.role == ExerciseRole.ROLE_CARDIO
+    val current = exercises.firstOrNull { it.id == row.exerciseId }
     val candidates = remember(
         exercises, row.exerciseId, requirement, search,
         selectedEquipment, showAll, usedExerciseIds, cardioSlot
@@ -1121,7 +1130,7 @@ private fun ExerciseSwapSheet(
             }
             .filter { it.id !in usedExerciseIds }
             .filter {
-                search.isBlank() || it.name.contains(search.trim(), ignoreCase = true)
+                search.isBlank() || it.matchesName(search.trim())
             }
             .filter {
                 selectedEquipment.isEmpty() ||
@@ -1132,7 +1141,8 @@ private fun ExerciseSwapSheet(
                 showAll || ExerciseRole.lateralityMatches(it, requirement.laterality)
             }
             .sortedWith(
-                compareByDescending<ExerciseEntity> { it.name in recommended }
+                compareByDescending<ExerciseEntity> { it.pattern == current?.pattern && it.pattern != "其他" }
+                    .thenByDescending { it.name in recommended }
                     .thenByDescending { ExerciseRole.matchScore(it, requirement) }
                     .thenBy {
                         recommended.indexOf(it.name).let { index ->
@@ -1279,9 +1289,9 @@ private fun ExerciseCandidateCard(
     LedgerCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
+                ExerciseTitle(
+                    name = exercise.name,
+                    parts = exercise.parts,
                     modifier = Modifier.weight(1f)
                 )
                 if (recommended) {

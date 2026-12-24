@@ -14,25 +14,28 @@ object TargetParser {
     fun firstNumberAtStart(text: String?): Double? =
         text?.trim()?.let { startNumber.find(it)?.groupValues?.get(1)?.toDoubleOrNull() }
 
-    fun kgFromEquipment(text: String?): Double? =
-        Regex("(\\d+(?:\\.\\d+)?)\\s*kg", RegexOption.IGNORE_CASE)
-            .find(text ?: "")
-            ?.groupValues
-            ?.get(1)
-            ?.toDoubleOrNull()
+    private val weight = Regex("""(\d+(?:\.\d+)?)(?:\s*[–—~～至-]\s*\d+(?:\.\d+)?)?\s*(?:kg|公斤)""", RegexOption.IGNORE_CASE)
 
-    fun seconds(text: String?): Int? =
-        if (text?.contains("秒") == true) firstNumberAtStart(text)?.toInt() else null
+    fun kgFromEquipment(text: String?): Double? {
+        if (text == null || text.contains("帶")) return null
+        return weight.find(text)?.groupValues?.get(1)?.toDoubleOrNull()
+    }
 
-    /**
-     * 從「90s」「60–90s」「休 60」等文字取出休息秒數，預設限制在 10–600 秒。
-     */
-    fun restSeconds(text: String?): Int? =
-        Regex("\\d+")
-            .find(text ?: "")
-            ?.value
-            ?.toIntOrNull()
-            ?.coerceIn(10, 600)
+    fun seconds(text: String?): Int? {
+        if (text == null || text.contains("每點")) return null
+        return if (text.contains("秒") || text.contains("sec", true)) firstNumberAtStart(text)?.toInt() else null
+    }
+
+    private val restRange = Regex("""(\d+)(?:\s*[-–—~～至]\s*\d+)?\s*(分)?""")
+
+    /** 「60–90s」「2–3 分」取下限。「0」代表直上，不套用最短秒數。 */
+    fun restSeconds(text: String?, minimum: Int = 10): Int? {
+        val match = restRange.find(text ?: "") ?: return null
+        val amount = match.groupValues[1].toIntOrNull() ?: return null
+        if (amount == 0) return 0
+        val multiplier = if (match.groups[2] != null) 60 else 1
+        return (amount.coerceAtMost(600) * multiplier).coerceIn(minimum, 600)
+    }
 
     /** 菜單顯示用：已有單位的不重複加；"0" 表示動作間不停。 */
     fun displaySets(text: String): String =
@@ -43,7 +46,7 @@ object TargetParser {
     fun displayReps(text: String): String =
         text.takeIf { it.isNotBlank() }?.let {
             if (it.contains("下") || it.contains("秒") ||
-                it.contains("力竭") || it.contains("邊")
+                it.contains("力竭") || it.contains("邊") || it.contains("步") || it.contains("公尺") || it.contains("腿") || it.contains("sec", true)
             ) {
                 it
             } else {

@@ -8,6 +8,11 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+// Keep in sync with SetEntity.isRecorded. Empty rows only reserve a slot.
+private const val RECORDED = "(st.reps IS NOT NULL OR st.durationSec IS NOT NULL OR " +
+    "st.weightKg IS NOT NULL OR st.isBodyweight = 1 OR st.steps IS NOT NULL OR " +
+    "st.meters IS NOT NULL OR st.rightCount IS NOT NULL OR st.holdSec IS NOT NULL)"
+
 @Dao
 interface WorkoutDao {
 
@@ -18,6 +23,18 @@ interface WorkoutDao {
             "FROM sessions s ORDER BY s.dateEpochDay DESC, s.id DESC"
     )
     fun observeSummaries(): Flow<List<SessionSummary>>
+
+    @Query(
+        "SELECT s.id AS sessionId, s.dateEpochDay AS dateEpochDay, " +
+            "e.id AS entryId, e.name AS entryName, e.exerciseId AS exerciseId, " +
+            "e.targetParts AS targetParts, COUNT(st.id) AS setCount " +
+            "FROM sessions s " +
+            "LEFT JOIN entries e ON e.sessionId = s.id " +
+            "LEFT JOIN sets st ON st.entryId = e.id AND " + RECORDED + " " +
+            "GROUP BY s.id, e.id " +
+            "ORDER BY s.dateEpochDay ASC, s.id ASC"
+    )
+    fun observeSessionEntryParts(): Flow<List<SessionEntryPartRow>>
 
     @Query("SELECT * FROM sessions WHERE id = :id")
     fun observeSession(id: Long): Flow<SessionEntity?>
@@ -45,14 +62,36 @@ interface WorkoutDao {
 
     @Query(
         "SELECT ss.id AS sessionId, ss.dateEpochDay AS dateEpochDay, ss.menuName AS menuName, " +
-            "e.id AS entryId, e.name AS entryName, st.weightKg AS weightKg, st.reps AS reps, " +
-            "st.durationSec AS durationSec, st.isBodyweight AS isBodyweight " +
+            "e.name AS entryName, st.* " +
             "FROM sets st INNER JOIN entries e ON st.entryId = e.id " +
             "INNER JOIN sessions ss ON e.sessionId = ss.id " +
-            "WHERE (e.exerciseId = :exerciseId OR e.name = :name) " +
+            "WHERE (e.exerciseId = :exerciseId OR ((e.exerciseId IS NULL OR :exerciseId = -1) AND e.name = :name)) " +
+            "AND " + RECORDED + " " +
             "ORDER BY ss.dateEpochDay ASC, ss.id ASC, st.setIndex ASC"
     )
     fun observeExerciseSets(exerciseId: Long, name: String): Flow<List<ExerciseSetRow>>
+
+    @Query(
+        "SELECT cur.id AS currentId, old.id AS historySessionId, old.dateEpochDay AS day, st.* " +
+            "FROM entries cur JOIN sessions now ON now.id = cur.sessionId " +
+            "JOIN entries prev ON (prev.exerciseId = cur.exerciseId OR " +
+            "((prev.exerciseId IS NULL OR cur.exerciseId IS NULL) AND prev.name = cur.name)) " +
+            "JOIN sessions old ON old.id = prev.sessionId JOIN sets st ON st.entryId = prev.id " +
+            "WHERE cur.sessionId = :sessionId AND " + RECORDED + " AND " +
+            "(old.dateEpochDay < now.dateEpochDay OR " +
+            "(old.dateEpochDay = now.dateEpochDay AND old.id < now.id)) " +
+            "ORDER BY old.dateEpochDay DESC, old.id DESC, prev.orderIndex, prev.id, st.setIndex, st.id"
+    )
+    fun observePreviousSets(sessionId: Long): Flow<List<PreviousSetRow>>
+
+    @Query("SELECT * FROM sessions WHERE startedAt IS NOT NULL AND finishedAt IS NULL ORDER BY startedAt DESC")
+    fun observeActiveSessions(): Flow<List<SessionEntity>>
+
+    @Query("UPDATE sessions SET startedAt = :now WHERE id = :id AND startedAt IS NULL AND finishedAt IS NULL")
+    suspend fun startSession(id: Long, now: Long)
+
+    @Query("UPDATE sessions SET finishedAt = MAX(startedAt, :now) WHERE id = :id AND startedAt IS NOT NULL AND finishedAt IS NULL")
+    suspend fun finishSession(id: Long, now: Long)
 
     @Insert
     suspend fun insertSession(session: SessionEntity): Long
@@ -81,6 +120,15 @@ interface WorkoutDao {
     @Delete
     suspend fun deleteSet(set: SetEntity)
 
+    @Query(
+        "SELECT e.*, COUNT(st.id) AS recorded FROM entries added " +
+            "JOIN entries e ON e.sessionId = added.sessionId AND " +
+            "(e.id = added.id OR (added.supersetKey != '' AND e.supersetKey = added.supersetKey)) " +
+            "LEFT JOIN sets st ON st.entryId = e.id AND " + RECORDED + " WHERE added.id = :entryId " +
+            "GROUP BY e.id ORDER BY e.orderIndex, e.id"
+    )
+    suspend fun roundCounts(entryId: Long): List<EntrySetCount>
+
     @Query("SELECT * FROM sets WHERE entryId = :entryId ORDER BY setIndex ASC")
     suspend fun setsOf(entryId: Long): List<SetEntity>
 
@@ -104,11 +152,12 @@ interface WorkoutDao {
     @Query(
         "SELECT me.id AS menuExerciseId, me.menuId AS menuId, me.exerciseId AS exerciseId, " +
             "me.orderIndex AS orderIndex, me.equipment AS equipment, me.targetSets AS targetSets, " +
-            "me.targetReps AS targetReps, me.restSec AS restSec, me.supersetKey AS supersetKey, " +
+            "me.targetReps AS targetReps, CASE WHEN me.restSec = '0' OR m.isCustom = 1 THEN me.restSec " +
+            "ELSE COALESCE(CAST(e.defaultRestSec AS TEXT), me.restSec) END AS restSec, me.supersetKey AS supersetKey, " +
             "me.slotKey AS slotKey, me.role AS role, me.laterality AS laterality, me.pattern AS pattern, " +
             "e.name AS name, e.parts AS parts, " +
             "e.videoUrl AS videoUrl, e.guideId AS guideId " +
-            "FROM menu_exercises me INNER JOIN exercises e ON e.id = me.exerciseId " +
+            "FROM menu_exercises me INNER JOIN exercises e ON e.id = me.exerciseId JOIN menus m ON m.id = me.menuId " +
             "WHERE me.menuId = :menuId ORDER BY me.orderIndex ASC"
     )
     fun observeMenuExerciseRows(menuId: String): Flow<List<MenuExerciseRow>>
@@ -116,11 +165,12 @@ interface WorkoutDao {
     @Query(
         "SELECT me.id AS menuExerciseId, me.menuId AS menuId, me.exerciseId AS exerciseId, " +
             "me.orderIndex AS orderIndex, me.equipment AS equipment, me.targetSets AS targetSets, " +
-            "me.targetReps AS targetReps, me.restSec AS restSec, me.supersetKey AS supersetKey, " +
+            "me.targetReps AS targetReps, CASE WHEN me.restSec = '0' OR m.isCustom = 1 THEN me.restSec " +
+            "ELSE COALESCE(CAST(e.defaultRestSec AS TEXT), me.restSec) END AS restSec, me.supersetKey AS supersetKey, " +
             "me.slotKey AS slotKey, me.role AS role, me.laterality AS laterality, me.pattern AS pattern, " +
             "e.name AS name, e.parts AS parts, " +
             "e.videoUrl AS videoUrl, e.guideId AS guideId " +
-            "FROM menu_exercises me INNER JOIN exercises e ON e.id = me.exerciseId " +
+            "FROM menu_exercises me INNER JOIN exercises e ON e.id = me.exerciseId JOIN menus m ON m.id = me.menuId " +
             "WHERE me.menuId = :menuId ORDER BY me.orderIndex ASC"
     )
     suspend fun menuExerciseRows(menuId: String): List<MenuExerciseRow>
@@ -152,6 +202,15 @@ interface WorkoutDao {
     @Query("SELECT value FROM app_meta WHERE `key` = :key LIMIT 1")
     suspend fun metaValue(key: String): String?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM app_meta WHERE `key` = 'restore:0')")
+    fun observeRestoreAvailable(): Flow<Boolean>
+
+    @Query("SELECT value FROM app_meta WHERE `key` GLOB 'restore:*' ORDER BY CAST(substr(`key`, 9) AS INTEGER)")
+    suspend fun restoreChunks(): List<String>
+
+    @Query("DELETE FROM app_meta WHERE `key` GLOB 'restore:*'")
+    suspend fun clearRestoreChunks()
+
     @Query("DELETE FROM app_meta WHERE `key` = :key")
     suspend fun deleteMeta(key: String)
 
@@ -162,6 +221,16 @@ interface WorkoutDao {
     suspend fun insertMenuExercise(item: MenuExerciseEntity): Long
 
     // ---------- 動作主檔 ----------
+
+    @Query(
+        "SELECT e.exerciseId FROM entries e JOIN sessions s ON s.id = e.sessionId " +
+            "JOIN sets st ON st.entryId = e.id WHERE e.exerciseId IS NOT NULL AND " + RECORDED +
+            " GROUP BY e.exerciseId ORDER BY MAX(s.dateEpochDay) DESC, MAX(st.id) DESC LIMIT 20"
+    )
+    fun observeRecentExerciseIds(): Flow<List<Long>>
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun exerciseById(id: Long): ExerciseEntity?
 
     @Query("SELECT * FROM exercises ORDER BY name ASC")
     fun observeExercises(): Flow<List<ExerciseEntity>>

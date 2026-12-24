@@ -2,7 +2,6 @@ package com.komugi.workout.data
 
 import android.content.Context
 import androidx.room.withTransaction
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -13,7 +12,9 @@ import kotlinx.serialization.json.Json
 data class EntryUi(
     val entry: EntryEntity,
     val sets: List<SetEntity>
-)
+) {
+    val recorded = sets.filter { it.isRecorded }
+}
 
 data class SessionUi(
     val session: SessionEntity,
@@ -77,14 +78,7 @@ fun resolveExerciseOverrides(
         } ?: return@map row
         if (exerciseId == row.exerciseId) return@map row
         val exercise = exerciseById(exerciseId) ?: return@map row
-        row.copy(
-            exerciseId = exercise.id,
-            name = exercise.name,
-            equipment = exercise.equipment,
-            parts = exercise.parts,
-            videoUrl = exercise.videoUrl,
-            guideId = exercise.guideId
-        )
+        row.withExercise(exercise)
     }
 }
 
@@ -124,7 +118,7 @@ class WorkoutRepository(
 ) {
     companion object {
         /** 菜單種子版本：修改 assets/menus.json 後 += 1，已安裝的 App 會自動重建菜單。 */
-        private const val SEED_VERSION = 24
+        private const val SEED_VERSION = 25
     }
 
     private val dao = db.dao()
@@ -327,7 +321,7 @@ class WorkoutRepository(
 
     // ---------- 備份 / 還原 ----------
 
-    suspend fun exportBackupJson(): String {
+    suspend fun exportBackupJson(): String = db.withTransaction {
         val backup = BackupFile(
             exportedAt = System.currentTimeMillis(),
             exercises = dao.allExercises().map { it.toBackup() },
@@ -338,16 +332,25 @@ class WorkoutRepository(
             sets = dao.allSets().map { it.toBackup() },
             bodyMetrics = dao.allBodyMetrics().map { it.toBackup() }
         )
-        return backupJson.encodeToString(backup)
+        backupJson.encodeToString(backup)
     }
 
-    /**
-     * 以備份內容完整取代目前資料；失敗時交易會 rollback。
-     */
-    suspend fun importBackupJson(text: String) {
-        val backup = backupJson.decodeFromString<BackupFile>(text)
+    fun previewBackup(text: String): BackupFile =
+        backupJson.decodeFromString<BackupFile>(text).also { it.requireImportable() }
+
+    fun observeRestoreAvailable() = dao.observeRestoreAvailable()
+
+    suspend fun previewRestore(): BackupFile = previewBackup(decodeRestore(dao.restoreChunks()))
+
+    /** 還原副本與匯入共用一個交易，失敗時連同上一份副本一起回滾。 */
+    suspend fun importBackup(backup: BackupFile) {
         backup.requireImportable()
         db.withTransaction {
+            val current = exportBackupJson()
+            dao.clearRestoreChunks()
+            encodeRestore(current).forEachIndexed { index, chunk ->
+                dao.upsertMeta(AppMetaEntity("restore:$index", chunk))
+            }
             dao.clearAllSets()
             dao.clearAllEntries()
             dao.clearAllSessions()
@@ -371,7 +374,12 @@ class WorkoutRepository(
                 )
             }
             if (backup.menuExercises.isNotEmpty()) {
-                dao.insertMenuExercises(backup.menuExercises.map { it.toEntity() })
+                val names = backup.exercises.associate { it.id to it.name }
+                dao.insertMenuExercises(backup.menuExercises.map {
+                    if (backup.version == 1) it.toEntity().copy(
+                        targetReps = normalizeTarget(names[it.exerciseId].orEmpty(), it.targetReps, it.menuId)
+                    ) else it.toEntity()
+                })
             }
             if (backup.sessions.isNotEmpty()) {
                 dao.insertSessions(backup.sessions.map { it.toEntity() })
@@ -388,7 +396,6 @@ class WorkoutRepository(
 
             // 已還原完整資料，避免下次啟動又被內建種子覆蓋
             dao.upsertMeta(AppMetaEntity("seed_version", SEED_VERSION.toString()))
-            dao.upsertMeta(AppMetaEntity("body_seed_v1", "1"))
         }
     }
 
@@ -426,23 +433,6 @@ class WorkoutRepository(
     }
 
     suspend fun deleteBodyMetric(metric: BodyMetricEntity) = dao.deleteBodyMetric(metric)
-
-    /**
-     * 第一次加入身體數據功能時，建立使用者的第一筆資料。
-     */
-    suspend fun ensureBodyMetricSeed() {
-        if (dao.metaValue("body_seed_v1") == "1") return
-        if (dao.bodyMetricCount() == 0) {
-            dao.insertBodyMetric(
-                BodyMetricEntity(
-                    dateEpochDay = LocalDate.now().toEpochDay(),
-                    weightKg = 70.1,
-                    bodyFatPercent = 21.3
-                )
-            )
-        }
-        dao.upsertMeta(AppMetaEntity("body_seed_v1", "1"))
-    }
 
     // ---------- 菜單 ----------
 
@@ -541,6 +531,49 @@ class WorkoutRepository(
 
     fun observeExercises(): Flow<List<ExerciseEntity>> = dao.observeExercises()
 
+    fun observeRecentExerciseIds() = dao.observeRecentExerciseIds()
+
+    suspend fun saveExercise(draft: ExerciseEntity): Long = db.withTransaction {
+        val name = draft.name.trim()
+        require(name.isNotBlank()) { "請填寫動作名稱" }
+        val old = dao.exerciseById(draft.id)
+        val duplicate = dao.exerciseByName(name)
+        require(duplicate == null || duplicate.id == draft.id) { "已有同名動作" }
+        if (old == null) {
+            require(draft.id == 0L && draft.isCustom)
+            dao.insertExercise(draft.copy(name = name, createdAt = System.currentTimeMillis()))
+        } else {
+            val updated = if (old.isCustom) draft.copy(name = name) else old.copy(
+                personalNote = draft.personalNote, defaultRestSec = draft.defaultRestSec, aliases = draft.aliases
+            )
+            dao.updateExercise(updated.copy(favorite = old.favorite))
+            old.id
+        }
+    }
+
+    suspend fun toggleFavorite(id: Long) = db.withTransaction {
+        dao.exerciseById(id)?.let { dao.updateExercise(it.copy(favorite = !it.favorite)) }
+    }
+
+    suspend fun removeCustomExercise(id: Long) = db.withTransaction {
+        require(dao.exerciseById(id)?.isCustom == true)
+        dao.deleteExerciseById(id)
+    }
+
+    suspend fun addLibraryExercise(exercise: ExerciseEntity, sessionId: Long?, day: Long): Long =
+        db.withTransaction {
+            val id = sessionId ?: createEmptySession(day)
+            val current = requireNotNull(dao.exerciseById(exercise.id))
+            dao.insertEntry(EntryEntity(
+                sessionId = id, name = current.name, exerciseId = current.id, equipment = current.equipment,
+                orderIndex = (dao.entriesOf(id).maxOfOrNull { it.orderIndex } ?: -1) + 1,
+                targetParts = current.parts, targetSets = "3", targetReps = current.defaultTarget(),
+                restSec = (current.defaultRestSec ?: 60).toString(), videoUrl = current.videoUrl,
+                guideAsset = current.guideId
+            ))
+            id
+        }
+
     suspend fun exerciseByName(name: String): ExerciseEntity? =
         dao.exerciseByName(name.trim())
 
@@ -575,7 +608,36 @@ class WorkoutRepository(
 
     // ---------- 訓練紀錄 ----------
 
+    fun observePreviousSets(sessionId: Long) = dao.observePreviousSets(sessionId)
+
+    fun observeActiveSessions() = dao.observeActiveSessions()
+
+    suspend fun startSession(id: Long) = dao.startSession(id, System.currentTimeMillis())
+
+    suspend fun finishSession(id: Long) = dao.finishSession(id, System.currentTimeMillis())
+
     fun observeSummaries(): Flow<List<SessionSummary>> = dao.observeSummaries()
+
+    /**
+     * 各訓練動作的部位與已記錄組數；舊資料沒有 targetParts 時由動作主檔補齊。
+     */
+    fun observeTrainingParts(): Flow<List<TrainingPartRow>> =
+        combine(dao.observeSessionEntryParts(), dao.observeExercises()) { rows, exercises ->
+            val byId = exercises.associateBy { it.id }
+            val byName = exercises.associateBy { it.name }
+            rows.mapNotNull { row ->
+                val entryId = row.entryId ?: return@mapNotNull null
+                val parts = row.targetParts?.takeIf { it.isNotBlank() }
+                    ?: row.exerciseId?.let { byId[it]?.parts }
+                    ?: row.entryName?.let { byName[it]?.parts }
+                TrainingPartRow(
+                    sessionId = row.sessionId,
+                    dateEpochDay = row.dateEpochDay,
+                    parts = parts,
+                    setCount = row.setCount
+                )
+            }
+        }
 
     fun observeSessionUi(id: Long): Flow<SessionUi?> =
         combine(
@@ -690,7 +752,8 @@ class WorkoutRepository(
     suspend fun createCustomMenu(
         name: String,
         subtitle: String? = null,
-        items: List<NewMenuExerciseInput>
+        items: List<NewMenuExerciseInput>,
+        note: String? = null
     ): String {
         val menuId = "custom-${UUID.randomUUID()}"
         db.withTransaction {
@@ -699,6 +762,7 @@ class WorkoutRepository(
                     id = menuId,
                     name = name.trim(),
                     subtitle = subtitle,
+                    note = note,
                     orderIndex = dao.maxMenuOrder() + 1,
                     isCustom = true
                 )
@@ -723,6 +787,27 @@ class WorkoutRepository(
             }
         }
         return menuId
+    }
+
+    suspend fun createMenuFromBook(sourceId: String): String = db.withTransaction {
+        val source = checkNotNull(dao.menuById(sourceId))
+        val rows = dao.menuExerciseRows(sourceId)
+        check(rows.isNotEmpty())
+        createCustomMenu(
+            name = source.name,
+            subtitle = source.subtitle,
+            note = source.note,
+            items = rows.map { row ->
+                NewMenuExerciseInput(
+                    exerciseId = row.exerciseId,
+                    equipment = row.equipment,
+                    targetSets = row.targetSets,
+                    targetReps = row.targetReps,
+                    restSec = row.restSec,
+                    supersetKey = row.supersetKey
+                )
+            }
+        )
     }
 
     suspend fun deleteMenu(menu: MenuEntity) = dao.deleteMenu(menu)
@@ -759,9 +844,9 @@ class WorkoutRepository(
         dao.insertSession(SessionEntity(dateEpochDay = epochDay))
 
     /**
-     * 把整筆訓練（動作＋組數）複製到指定日期。
+     * 複製課表到指定日期，可選擇一併複製組數與當天註解。
      */
-    suspend fun copySessionToDate(sessionId: Long, targetEpochDay: Long): Long {
+    suspend fun copySessionToDate(sessionId: Long, targetEpochDay: Long, includeResults: Boolean): Long {
         val source = dao.sessionById(sessionId) ?: return -1L
         val sourceEntries = dao.entriesOf(sessionId)
         return db.withTransaction {
@@ -769,13 +854,14 @@ class WorkoutRepository(
                 source.copy(
                     id = 0,
                     dateEpochDay = targetEpochDay,
+                    note = if (includeResults) source.note else null,
                     startedAt = null,
                     finishedAt = null
                 )
             )
             sourceEntries.forEach { entry ->
                 val newEntryId = dao.insertEntry(entry.copy(id = 0, sessionId = newSessionId))
-                dao.setsOf(entry.id).forEach { set ->
+                if (includeResults) dao.setsOf(entry.id).forEach { set ->
                     dao.insertSet(set.copy(id = 0, entryId = newEntryId))
                 }
             }
@@ -861,9 +947,36 @@ class WorkoutRepository(
 
     suspend fun updateEntry(entry: EntryEntity) = dao.updateEntry(entry)
 
-    suspend fun deleteEntry(entry: EntryEntity) = dao.deleteEntry(entry)
+    suspend fun deleteEntry(entry: EntryEntity): EntryUi = db.withTransaction {
+        val saved = EntryUi(entry, dao.setsOf(entry.id))
+        dao.deleteEntry(entry)
+        saved
+    }
+
+    suspend fun restoreEntry(saved: EntryUi) = db.withTransaction {
+        dao.insertEntry(saved.entry)
+        saved.sets.forEach { dao.insertSet(it) }
+    }
+
+    suspend fun restoreSet(set: SetEntity): Boolean = db.withTransaction {
+        if (dao.entryById(set.entryId) == null) return@withTransaction false
+        val rows = dao.setsOf(set.entryId)
+        if (rows.any { it.setIndex == set.setIndex }) {
+            rows.filter { it.setIndex >= set.setIndex }.forEach {
+                dao.updateSet(it.copy(setIndex = it.setIndex + 1))
+            }
+        }
+        dao.insertSet(set)
+        true
+    }
 
     suspend fun deleteSession(session: SessionEntity) = dao.deleteSession(session)
+
+    suspend fun recordSet(set: SetEntity): List<EntrySetCount> = appendSet(set.entryId) { index, _ ->
+        set.copy(id = 0, setIndex = index)
+    }
+
+    suspend fun editSet(set: SetEntity) = dao.updateSet(set)
 
     suspend fun addSet(
         entryId: Long,
@@ -871,19 +984,29 @@ class WorkoutRepository(
         reps: Int? = null,
         duration: Int? = null,
         bodyweight: Boolean = false
-    ) {
-        val existing = dao.setsOf(entryId)
-        val nextIndex = (existing.maxOfOrNull { it.setIndex } ?: 0) + 1
-        dao.insertSet(
-            SetEntity(
-                entryId = entryId,
-                setIndex = nextIndex,
-                weightKg = weight,
-                reps = reps,
-                durationSec = duration,
-                isBodyweight = bodyweight
-            )
+    ): List<EntrySetCount> = appendSet(entryId) { index, _ ->
+        SetEntity(
+            entryId = entryId,
+            setIndex = index,
+            weightKg = weight,
+            reps = reps,
+            durationSec = duration,
+            isBodyweight = bodyweight
         )
+    }
+
+    // 寫入與讀取同輪進度放在同一筆交易，連續按「＋組」也不必等 UI 更新。
+    private suspend fun appendSet(
+        entryId: Long,
+        create: (Int, SetEntity?) -> SetEntity
+    ): List<EntrySetCount> = db.withTransaction {
+        val rows = dao.setsOf(entryId)
+        val slot = rows.firstOrNull { !it.isRecorded }
+        val next = slot?.setIndex ?: ((rows.lastOrNull()?.setIndex ?: 0) + 1)
+        val row = create(next, rows.lastOrNull { it.isRecorded })
+        if (!row.isRecorded) return@withTransaction emptyList()
+        if (slot == null) dao.insertSet(row) else dao.updateSet(row.copy(id = slot.id))
+        dao.roundCounts(entryId)
     }
 
     suspend fun updateLastSet(
@@ -907,7 +1030,7 @@ class WorkoutRepository(
         )
     }
 
-    suspend fun setTotalSets(entryId: Long, target: Int) {
+    suspend fun setTotalSets(entryId: Long, target: Int): Unit = db.withTransaction {
         val sets = dao.setsOf(entryId)
         when {
             target > sets.size -> {
@@ -921,23 +1044,14 @@ class WorkoutRepository(
                     .take(sets.size - target)
                     .forEach { dao.deleteSet(it) }
             }
+            else -> Unit
         }
     }
 
-    suspend fun duplicateLastSet(entryId: Long) {
-        val sets = dao.setsOf(entryId)
-        val last = sets.lastOrNull()
-        dao.insertSet(
-            SetEntity(
-                entryId = entryId,
-                setIndex = (last?.setIndex ?: 0) + 1,
-                weightKg = last?.weightKg,
-                reps = last?.reps,
-                durationSec = last?.durationSec,
-                isBodyweight = last?.isBodyweight ?: false
-            )
-        )
-    }
+    suspend fun duplicateLastSet(entryId: Long): List<EntrySetCount> =
+        appendSet(entryId) { index, last ->
+            last?.copy(id = 0, setIndex = index) ?: SetEntity(entryId = entryId, setIndex = index)
+        }
 
     suspend fun updateSet(
         set: SetEntity,

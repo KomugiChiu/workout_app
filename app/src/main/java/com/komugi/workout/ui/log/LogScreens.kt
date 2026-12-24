@@ -1,8 +1,9 @@
 package com.komugi.workout.ui.log
 
+import com.komugi.workout.data.*
+
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,14 +28,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -60,6 +62,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,30 +79,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.komugi.workout.data.EntryEntity
+import com.komugi.workout.data.EntrySetCount
 import com.komugi.workout.data.EntryUi
 import com.komugi.workout.data.SessionSummary
 import com.komugi.workout.data.SetEntity
 import com.komugi.workout.data.WorkoutRepository
+import com.komugi.workout.ui.components.ExerciseTitle
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerCardShape
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerShadowSize
 import com.komugi.workout.ui.components.LedgerStampShape
+import com.komugi.workout.ui.components.primaryMajorMuscleGroup
 import com.komugi.workout.ui.theme.LocalAccentColor
 import com.komugi.workout.ui.theme.LedgerDisplayFont
-import com.komugi.workout.ui.theme.LedgerInk
 import com.komugi.workout.ui.theme.onAccentColor
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.Holidays
@@ -106,8 +113,6 @@ import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
 import com.komugi.workout.util.openUrl
 import java.time.LocalDate
-import java.util.Locale
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -119,10 +124,19 @@ fun LogListScreen(
     onOpenSession: (Long) -> Unit
 ) {
     val summaries by repository.observeSummaries().collectAsState(initial = emptyList())
+    val trainingParts by repository.observeTrainingParts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var selectedEpochDay by remember { mutableStateOf(LocalDate.now().toEpochDay()) }
     val daySessions = summaries.filter { it.session.dateEpochDay == selectedEpochDay }
+    val musclesByDay = remember(trainingParts) {
+        trainingParts
+            .filter { it.setCount > 0 }
+            .groupBy { it.dateEpochDay }
+            .mapValues { (_, rows) ->
+                rows.mapNotNull { primaryMajorMuscleGroup(it.parts) }.distinct()
+            }
+    }
     val holidays = remember(context) { Holidays.load(context) }
     var pendingDelete by remember { mutableStateOf<SessionSummary?>(null) }
     var copySource by remember { mutableStateOf<SessionSummary?>(null) }
@@ -130,7 +144,7 @@ fun LogListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("紀錄") },
+                title = { Text("月曆") },
                 colors = komugiTopAppBarColors(),
                 actions = {
                     TextButton(
@@ -162,6 +176,7 @@ fun LogListScreen(
                 MonthCalendar(
                     selectedEpochDay = selectedEpochDay,
                     summaries = summaries,
+                    musclesByDay = musclesByDay,
                     holidays = holidays,
                     onSelect = { selectedEpochDay = it }
                 )
@@ -204,9 +219,9 @@ fun LogListScreen(
         SessionCopyDatePicker(
             initialEpochDay = LocalDate.now().toEpochDay(),
             onDismiss = { copySource = null },
-            onConfirm = { targetDay ->
+            onConfirm = { targetDay, includeResults ->
                 scope.launch {
-                    repository.copySessionToDate(source.session.id, targetDay)
+                    repository.copySessionToDate(source.session.id, targetDay, includeResults)
                     Toast.makeText(
                         context,
                         "已複製到 ${formatEpochDay(targetDay)}",
@@ -232,8 +247,12 @@ fun LogDetailScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val ui by repository.observeSessionUi(sessionId).collectAsState(initial = null)
+    val messages = remember { SnackbarHostState() }
+    val ui by remember(sessionId) { repository.observeSessionUi(sessionId) }.collectAsState(initial = null)
     val session = ui?.session
+    val histories = rememberHistories(repository, sessionId)
+    var showTraining by rememberSaveable(sessionId) { mutableStateOf(true) }
+    val active = session?.startedAt != null && session.finishedAt == null
 
     val lazyListState = rememberLazyListState()
     val entryList = remember { mutableStateListOf<EntryUi>() }
@@ -252,9 +271,12 @@ fun LogDetailScreen(
         }
     }
     val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        if (from.index in entryList.indices && to.index in entryList.indices) {
-            val moved = entryList.removeAt(from.index)
-            entryList.add(to.index, moved)
+        // 清單最前方還有註解卡，依動作鍵值定位可避免錯移下一個動作。
+        val source = entryList.indexOfFirst { it.entry.id == from.key }
+        val destination = entryList.indexOfFirst { it.entry.id == to.key }
+        if (source >= 0 && destination >= 0) {
+            val moved = entryList.removeAt(source)
+            entryList.add(destination, moved)
             scope.launch {
                 repository.reorderEntries(sessionId, entryList.map { it.entry.id })
             }
@@ -264,9 +286,15 @@ fun LogDetailScreen(
     var showOverflow by remember { mutableStateOf(false) }
     var showSaveAsMenu by remember { mutableStateOf(false) }
 
-    // 組間休息為 App 層級計時器，切換頁面或切到背景都会繼續倒數
-    val rest by RestTimer.state.collectAsState()
-    LaunchedEffect(Unit) { RestTimer.sync() }
+    fun onSetAdded(entryId: Long, counts: List<EntrySetCount>) {
+        val plan = restAfterSet(
+            settings = RestTimer.settings.value,
+            isToday = ui?.session?.dateEpochDay == LocalDate.now().toEpochDay() && ui?.session?.finishedAt == null,
+            entryId = entryId,
+            counts = counts
+        ) ?: return
+        RestTimer.start(plan.seconds, plan.label)
+    }
 
     // 熱量估算用體重：取訓練日期當天或之前最近一次記錄
     val bodyMetrics by repository.observeBodyMetrics().collectAsState(initial = emptyList())
@@ -283,8 +311,29 @@ fun LogDetailScreen(
     var dialogEntryUi by remember { mutableStateOf<EntryUi?>(null) }
     var dialogType by remember { mutableStateOf<RecordType?>(null) }
     var editingSet by remember { mutableStateOf<SetEntity?>(null) }
+    var reduction by remember { mutableStateOf<Pair<EntryUi, Int>?>(null) }
+
+    val ongoing = ui
+    if (showTraining && active && ongoing != null) {
+        TrainingScreen(
+            data = ongoing,
+            histories = histories,
+            repository = repository,
+            onBack = onBack,
+            onDetails = { showTraining = false },
+            onFinished = {
+                scope.launch {
+                    repository.finishSession(sessionId)
+                    RestTimer.skip()
+                    onOpenSummary()
+                }
+            }
+        )
+        return
+    }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(messages) },
         topBar = {
             TopAppBar(
                 title = { Text(ui?.session?.menuName ?: "訓練紀錄") },
@@ -370,15 +419,19 @@ fun LogDetailScreen(
             ) {
                 LogFixedHeader(
                     dateText = formatEpochDay(data.session.dateEpochDay),
+                    action = when {
+                        active -> "繼續訓練"
+                        data.session.finishedAt == null && data.entries.isNotEmpty() &&
+                            data.session.dateEpochDay == LocalDate.now().toEpochDay() -> "開始訓練"
+                        else -> null
+                    },
+                    onTrain = {
+                        showTraining = true
+                        if (!active) scope.launch { repository.startSession(sessionId) }
+                    },
                     kcalText = entryList
                         .takeIf { it.isNotEmpty() }
-                        ?.let { "${Calories.displayKcal(Calories.sessionKcal(it, bodyWeightKg))} kcal" },
-                    restVisible = rest.visible,
-                    remaining = rest.remainingSec,
-                    total = rest.totalSec,
-                    onAddTime = { RestTimer.addTime(15) },
-                    onSkip = { RestTimer.skip() },
-                    onStart = { RestTimer.start(60) }
+                        ?.let { "${Calories.displayKcal(Calories.sessionKcal(it, bodyWeightKg))} kcal" }
                 )
                 HorizontalDivider()
                 LazyColumn(
@@ -435,14 +488,37 @@ fun LogDetailScreen(
                     ) { _ ->
                         EntryCard(
                             entryUi = entryUi,
+                            history = histories?.get(entryUi.entry.id),
                             bodyWeightKg = bodyWeightKg,
                             dragHandleModifier = Modifier.draggableHandle(),
                             onAddRecord = { sheetEntry = entryUi },
                             onDuplicateSet = {
-                                scope.launch { repository.duplicateLastSet(entryUi.entry.id) }
+                                if (entryUi.recorded.isEmpty()) {
+                                    dialogEntryUi = entryUi
+                                    dialogType = RecordType.FULL_SET
+                                } else scope.launch {
+                                    val id = entryUi.entry.id
+                                    onSetAdded(id, repository.duplicateLastSet(id))
+                                }
                             },
-                            onDeleteEntry = { scope.launch { repository.deleteEntry(entryUi.entry) } },
-                            onDeleteSet = { set -> scope.launch { repository.deleteSet(set) } },
+                            onDeleteEntry = {
+                                scope.launch {
+                                    val deleted = repository.deleteEntry(entryUi.entry)
+                                    if (messages.showSnackbar("已刪除「${deleted.entry.name}」", "復原") == SnackbarResult.ActionPerformed) {
+                                        repository.restoreEntry(deleted)
+                                    }
+                                }
+                            },
+                            onDeleteSet = { set ->
+                                scope.launch {
+                                    repository.deleteSet(set)
+                                    if (messages.showSnackbar("已刪除一組", "復原") == SnackbarResult.ActionPerformed) {
+                                        if (!repository.restoreSet(set)) {
+                                            Toast.makeText(context, "動作已刪除，無法復原此組", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                            },
                             onEditSet = { set -> editingSet = set },
                             onOpenHistory = { onOpenExerciseHistory(entryUi.entry.id) },
                             onOpenGuide = {
@@ -558,10 +634,10 @@ fun LogDetailScreen(
     if (showCopyPicker && session != null) {        SessionCopyDatePicker(
             initialEpochDay = LocalDate.now().toEpochDay(),
             onDismiss = { showCopyPicker = false },
-            onConfirm = { targetDay ->
+            onConfirm = { targetDay, includeResults ->
                 showCopyPicker = false
                 scope.launch {
-                    repository.copySessionToDate(session.id, targetDay)
+                    repository.copySessionToDate(session.id, targetDay, includeResults)
                     Toast.makeText(
                         context,
                         "已複製到 ${formatEpochDay(targetDay)}",
@@ -575,6 +651,7 @@ fun LogDetailScreen(
     sheetEntry?.let { entryUi ->
         AddRecordSheet(
             entryName = entryUi.entry.name,
+            band = entryUi.entry.equipment.orEmpty().isBand,
             onDismiss = { sheetEntry = null },
             onPick = { type ->
                 dialogEntryUi = entryUi
@@ -586,48 +663,61 @@ fun LogDetailScreen(
 
     val activeEntryUi = dialogEntryUi
     val activeType = dialogType
-    if (activeEntryUi != null && activeType != null) {
+    if (activeEntryUi != null && activeType == RecordType.FULL_SET) {
+        MeasuredDialog(activeEntryUi, histories?.get(activeEntryUi.entry.id), null, {
+            dialogEntryUi = null
+            dialogType = null
+        }) { set ->
+            scope.launch { onSetAdded(set.entryId, repository.recordSet(set)) }
+            dialogEntryUi = null
+            dialogType = null
+        }
+    } else if (activeEntryUi != null && activeType != null) {
         RecordInputDialog(
             type = activeType,
             entryName = activeEntryUi.entry.name,
-            prefill = buildPrefill(activeEntryUi, activeType),
+            prefill = buildPrefill(activeEntryUi, activeType, histories?.get(activeEntryUi.entry.id)),
             onDismiss = {
                 dialogEntryUi = null
                 dialogType = null
             },
-            onConfirm = { value1, value2, bodyweight ->
-                applyRecord(
-                    repository = repository,
-                    scope = scope,
-                    entry = activeEntryUi.entry,
-                    type = activeType,
-                    value1 = value1,
-                    value2 = value2,
-                    bodyweight = bodyweight
-                )
+            onConfirm = { value1, bodyweight ->
+                val target = value1.toIntOrNull()
+                if (activeType == RecordType.SETS && target != null && target < activeEntryUi.sets.size) {
+                    reduction = activeEntryUi to target
+                } else scope.launch {
+                    val entry = activeEntryUi.entry
+                    val counts = applyRecord(repository, entry, activeType, value1, bodyweight)
+                    if (counts != null) onSetAdded(entry.id, counts)
+                }
                 dialogEntryUi = null
                 dialogType = null
             }
         )
     }
 
+    reduction?.let { (row, target) ->
+        AlertDialog(
+            onDismissRequest = { reduction = null },
+            title = { Text("減少組數？") },
+            text = { Text("「${row.entry.name}」將保留前 $target 組，刪除最後 ${row.sets.size - target} 組及其成績。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    reduction = null
+                    scope.launch { repository.setTotalSets(row.entry.id, target) }
+                }) { Text("確認刪除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { reduction = null }) { Text("取消") } }
+        )
+    }
+
     editingSet?.let { set ->
-        SetEditDialog(
-            set = set,
-            onDismiss = { editingSet = null },
-            onConfirm = { weight, reps, duration, bodyweight ->
-                scope.launch {
-                    repository.updateSet(
-                        set = set,
-                        weight = weight,
-                        reps = reps,
-                        duration = duration,
-                        bodyweight = bodyweight
-                    )
-                }
+        entryList.firstOrNull { it.entry.id == set.entryId }?.let { row ->
+            MeasuredDialog(row, histories?.get(set.entryId), set, { editingSet = null }) { changed ->
+                scope.launch { repository.editSet(changed) }
                 editingSet = null
             }
-        )
+        }
     }
 }
 
@@ -640,26 +730,26 @@ private data class RecordPrefill(
     val bodyweight: Boolean = false
 )
 
-private fun buildPrefill(entryUi: EntryUi, type: RecordType): RecordPrefill {
+private fun buildPrefill(entryUi: EntryUi, type: RecordType, history: ExerciseHistory?): RecordPrefill {
     val entry = entryUi.entry
     val sets = entryUi.sets
-    val last = sets.lastOrNull()
+    val last = entryUi.recorded.lastOrNull() ?: history?.previous?.firstOrNull()
 
     val autoBodyweight = entry.equipment?.trim() == "自重"
     val parsedWeight = TargetParser.kgFromEquipment(entry.equipment)
-    val parsedReps = TargetParser.firstNumberAtStart(entry.targetReps)?.toInt()
+    val parsedReps = measuredDefault(entryUi, history).reps
     val parsedTime = TargetParser.seconds(entry.targetReps)
     val parsedSets = TargetParser.firstNumberAtStart(entry.targetSets)?.toInt()
 
-    val weight = last?.weightKg?.let { formatWeight(it) }
-        ?: parsedWeight?.let { formatWeight(it) }
+    val weight = last?.totalLoad?.let { formatWeight(it) }
+        ?: parsedWeight?.let { formatWeight(if (pairedLoad(entry.name, entry.equipment)) it * 2 else it) }
         ?: ""
     val reps = last?.reps?.toString() ?: parsedReps?.toString() ?: ""
     val time = last?.durationSec?.toString() ?: parsedTime?.toString() ?: ""
     val bodyweight = last?.isBodyweight ?: autoBodyweight
 
     return when (type) {
-        RecordType.FULL_SET -> RecordPrefill(weight = weight, reps = reps, bodyweight = bodyweight)
+        RecordType.FULL_SET -> error("Use MeasuredDialog for full sets")
         RecordType.WEIGHT -> RecordPrefill(weight = weight, bodyweight = bodyweight)
         RecordType.REPS -> RecordPrefill(reps = reps)
         RecordType.TIME -> RecordPrefill(time = time)
@@ -670,53 +760,35 @@ private fun buildPrefill(entryUi: EntryUi, type: RecordType): RecordPrefill {
     }
 }
 
-private fun applyRecord(
+private suspend fun applyRecord(
     repository: WorkoutRepository,
-    scope: CoroutineScope,
     entry: EntryEntity,
     type: RecordType,
     value1: String,
-    value2: String,
     bodyweight: Boolean
-) {
-    when (type) {
-        RecordType.WEIGHT -> {
-            if (bodyweight) {
-                scope.launch { repository.addSet(entry.id, bodyweight = true) }
-            } else {
-                value1.toDoubleOrNull()?.let { value ->
-                    scope.launch { repository.addSet(entry.id, weight = value) }
-                }
-            }
-        }
-        RecordType.REPS -> value1.toIntOrNull()?.let { value ->
-            scope.launch { repository.addSet(entry.id, reps = value) }
-        }
-        RecordType.SETS -> value1.toIntOrNull()?.takeIf { it >= 0 }?.let { value ->
-            scope.launch { repository.setTotalSets(entry.id, value) }
-        }
-        RecordType.TIME -> value1.toIntOrNull()?.let { value ->
-            scope.launch { repository.addSet(entry.id, duration = value) }
-        }
-        RecordType.EQUIPMENT -> if (value1.isNotBlank()) {
-            scope.launch { repository.updateEntry(entry.copy(equipment = value1.trim())) }
-        }
-        RecordType.FULL_SET -> {
-            scope.launch {
-                repository.addSet(
-                    entryId = entry.id,
-                    weight = if (bodyweight) null else value1.toDoubleOrNull(),
-                    reps = value2.toIntOrNull(),
-                    bodyweight = bodyweight
-                )
-            }
-        }
+): List<EntrySetCount>? = when (type) {
+    RecordType.WEIGHT -> if (bodyweight) {
+        repository.addSet(entry.id, bodyweight = true)
+    } else {
+        value1.toDoubleOrNull()?.let { repository.addSet(entry.id, weight = it) }
+    }
+    RecordType.REPS -> value1.toIntOrNull()?.let { repository.addSet(entry.id, reps = it) }
+    RecordType.TIME -> value1.toIntOrNull()?.let { repository.addSet(entry.id, duration = it) }
+    RecordType.FULL_SET -> error("Use recordSet for full sets")
+    RecordType.SETS -> {
+        value1.toIntOrNull()?.takeIf { it >= 0 }?.let { repository.setTotalSets(entry.id, it) }
+        null
+    }
+    RecordType.EQUIPMENT -> {
+        if (value1.isNotBlank()) repository.updateEntry(entry.copy(equipment = value1.trim()))
+        null
     }
 }
 
 @Composable
 private fun EntryCard(
     entryUi: EntryUi,
+    history: ExerciseHistory?,
     bodyWeightKg: Double,
     dragHandleModifier: Modifier = Modifier,
     onAddRecord: () -> Unit,
@@ -730,9 +802,14 @@ private fun EntryCard(
 ) {
     val sets = entryUi.sets
     val entry = entryUi.entry
-    val totalReps = sets.sumOf { it.reps ?: 0 }
-    val maxWeight = sets.mapNotNull { it.weightKg }.maxOrNull()
-    val totalTime = sets.sumOf { it.durationSec ?: 0 }
+    val totalReps = sets.sumOf { it.totalReps }
+    val maxWeight = sets.mapNotNull { it.totalLoad }.maxOrNull()
+    val totalTime = sets.sumOf { it.totalSeconds }
+
+    var showInfo by remember(entry.id) { mutableStateOf(false) }
+    if (showInfo) {
+        EntryInfoDialog(entryUi, history, onDismiss = { showInfo = false })
+    }
 
     Row(
         Modifier
@@ -752,7 +829,7 @@ private fun EntryCard(
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                    ExerciseTitle(entry.name, entry.targetParts)
                     entry.supersetKey?.let {
                         Text(
                             "超級組 $it",
@@ -760,38 +837,9 @@ private fun EntryCard(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    val target = buildString {
-                        entry.targetSets?.let { append(TargetParser.displaySets(it)) }
-                        entry.targetReps?.let {
-                            if (isNotEmpty()) append(" × ")
-                            append(it)
-                        }
-                        entry.restSec?.let {
-                            if (isNotEmpty()) append(" · ")
-                            append(TargetParser.displayRest(it))
-                        }
-                    }
-                    if (target.isNotEmpty()) {
-                        Text(
-                            "建議：$target",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    entry.equipment?.let {
-                        Text(
-                            "器材：$it",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    entry.targetParts?.let {
-                        Text(
-                            "部位：$it",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
+                }
+                IconButton(onClick = { showInfo = true }) {
+                    Icon(Icons.Filled.Info, contentDescription = "查看${entry.name}的動作資訊")
                 }
                 IconButton(onClick = {}, modifier = dragHandleModifier) {
                     Icon(Icons.Filled.Menu, contentDescription = "拖曳排序")
@@ -801,13 +849,22 @@ private fun EntryCard(
                 }
             }
 
-            if (sets.isNotEmpty()) {
+            if (history != null) {
+                val records = history.records(entryUi.recorded)
+                if (records.isNotEmpty()) {
+                    Text("新紀錄 · " + records.joinToString("、"), style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            if (entryUi.recorded.isNotEmpty()) {
                 val bodyweightCount = sets.count { it.isBodyweight }
                 val parts = buildList {
-                    add("${sets.size} 組")
+                    add("已完成 ${entryUi.recorded.size} 組")
                     if (totalReps > 0) add("$totalReps 下")
                     maxWeight?.let { add("最高 ${formatWeight(it)} kg") }
                     if (bodyweightCount > 0) add("自重 $bodyweightCount 組")
+                    sets.sumOf { it.totalSteps }.takeIf { it > 0 }?.let { add("$it 步") }
+                    sets.sumOf { it.meters ?: 0.0 }.takeIf { it > 0 }?.let { add("${formatWeight(it)} 公尺") }
                     if (totalTime > 0) add("$totalTime 秒")
                     val kcal = Calories.displayKcal(Calories.entryKcal(entryUi, bodyWeightKg))
                     if (kcal > 0) add("約 $kcal kcal")
@@ -872,35 +929,50 @@ private fun EntryCard(
     }
 }
 
+internal fun EntryUi.infoLines(history: ExerciseHistory?): List<String> = buildList {
+    val target = buildString {
+        entry.targetSets?.takeIf { it.isNotBlank() }?.let { append(TargetParser.displaySets(it)) }
+        entry.targetReps?.takeIf { it.isNotBlank() }?.let {
+            if (isNotEmpty()) append(" × ")
+            append(it)
+        }
+        entry.restSec?.takeIf { it.isNotBlank() }?.let {
+            if (isNotEmpty()) append(" · ")
+            append(TargetParser.displayRest(it))
+        }
+    }
+    if (target.isNotEmpty()) add("建議：$target")
+    entry.equipment?.takeIf { it.isNotBlank() }?.let { add("器材：$it") }
+    entry.targetParts?.takeIf { it.isNotBlank() }?.let { add("部位：$it") }
+    if (history != null) {
+        add(history.reference(recorded.size))
+        history.best().takeIf { it.isNotEmpty() }?.let { add("各項最佳：$it") }
+    }
+}
+
+@Composable
+private fun EntryInfoDialog(entryUi: EntryUi, history: ExerciseHistory?, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { ExerciseTitle(entryUi.entry.name, entryUi.entry.targetParts, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val lines = entryUi.infoLines(history)
+                if (lines.isEmpty()) Text("尚無動作資訊")
+                lines.forEach { Text(it) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("關閉") } }
+    )
+}
+
 @Composable
 private fun SetsHeader() {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "組",
-            Modifier.weight(0.6f),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "重量",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "次數",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            "時間",
-            Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.width(40.dp))
-    }
+    Text("組別　　訓練紀錄", style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -917,17 +989,8 @@ private fun SetRow(
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("${index + 1}", Modifier.weight(0.6f))
-        Text(
-            when {
-                set.isBodyweight -> "自重"
-                set.weightKg != null -> "${formatWeight(set.weightKg)} kg"
-                else -> "—"
-            },
-            Modifier.weight(1f)
-        )
-        Text(set.reps?.toString() ?: "—", Modifier.weight(1f))
-        Text(set.durationSec?.let { "${it}s" } ?: "—", Modifier.weight(1f))
+        Text("${index + 1}", Modifier.width(44.dp))
+        Text(set.performance().ifEmpty { "待填寫" }, Modifier.weight(1f))
         IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
             Icon(
                 Icons.Filled.Close,
@@ -939,8 +1002,8 @@ private fun SetRow(
 }
 
 enum class RecordType(val label: String, val hint: String) {
-    FULL_SET("完整一組（重量＋次數）", "新增一列，最常用"),
-    WEIGHT("重量", "新增一列，只填重量"),
+    FULL_SET("完整一組", "依動作記錄重量、左右側、時間或距離"),
+    WEIGHT("總重量", "只填合計公斤數，雙啞鈴單支重量請用完整一組"),
     REPS("次數", "新增一列，只填次數"),
     SETS("組數", "調整總組數"),
     TIME("時間", "新增一列，填秒數"),
@@ -951,6 +1014,7 @@ enum class RecordType(val label: String, val hint: String) {
 @Composable
 private fun AddRecordSheet(
     entryName: String,
+    band: Boolean,
     onDismiss: () -> Unit,
     onPick: (RecordType) -> Unit
 ) {
@@ -962,13 +1026,13 @@ private fun AddRecordSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
             Text(
-                "每個選項都會新增獨立的一列（點列可再編輯）",
+                "新成績會先填入空白組，點列可再編輯",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
             )
             Spacer(Modifier.height(8.dp))
-            RecordType.entries.forEach { type ->
+            RecordType.entries.filterNot { band && it == RecordType.WEIGHT }.forEach { type ->
                 ListItem(
                     headlineContent = { Text(type.label) },
                     supportingContent = { Text(type.hint) },
@@ -986,7 +1050,7 @@ private fun RecordInputDialog(
     entryName: String,
     prefill: RecordPrefill,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Boolean) -> Unit
+    onConfirm: (String, Boolean) -> Unit
 ) {
     var value1 by remember {
         mutableStateOf(
@@ -999,13 +1063,19 @@ private fun RecordInputDialog(
             }
         )
     }
-    var value2 by remember { mutableStateOf(prefill.reps) }
     var bodyweight by remember { mutableStateOf(prefill.bodyweight) }
-    val supportsBodyweight = type == RecordType.FULL_SET || type == RecordType.WEIGHT
+    val validWeight = value1.toDoubleOrNull()?.let { it.isFinite() && it >= 0 } == true
+    val canSave = when (type) {
+        RecordType.FULL_SET -> false
+        RecordType.WEIGHT -> bodyweight || validWeight
+        RecordType.REPS, RecordType.TIME -> (value1.toIntOrNull() ?: 0) > 0
+        RecordType.SETS -> (value1.toIntOrNull() ?: -1) >= 0
+        RecordType.EQUIPMENT -> value1.isNotBlank()
+    }
 
     val title = when (type) {
         RecordType.FULL_SET -> "完整一組"
-        RecordType.WEIGHT -> "重量（kg）"
+        RecordType.WEIGHT -> "總重量（kg）"
         RecordType.REPS -> "次數"
         RecordType.SETS -> "組數"
         RecordType.TIME -> "時間（秒）"
@@ -1039,31 +1109,6 @@ private fun RecordInputDialog(
                         )
                     }
                 }
-                RecordType.FULL_SET -> {
-                    Column {
-                        BodyweightToggle(bodyweight) { bodyweight = it }
-                        Spacer(Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            OutlinedTextField(
-                                value = if (bodyweight) "" else value1,
-                                onValueChange = { value1 = it },
-                                label = { Text("重量 kg") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                enabled = !bodyweight,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = value2,
-                                onValueChange = { value2 = it },
-                                label = { Text("次數") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
                 RecordType.WEIGHT -> {
                     Column {
                         BodyweightToggle(bodyweight) { bodyweight = it }
@@ -1083,14 +1128,7 @@ private fun RecordInputDialog(
                         value = value1,
                         onValueChange = { value1 = it },
                         label = {
-                            Text(
-                                when (type) {
-                                    RecordType.REPS -> "次數"
-                                    RecordType.SETS -> "組數"
-                                    RecordType.TIME -> "秒數"
-                                    else -> "數值"
-                                }
-                            )
+                            Text(if (type == RecordType.TIME) "秒數" else type.label)
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
@@ -1100,8 +1138,8 @@ private fun RecordInputDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(value1, value2, bodyweight) },
-                enabled = bodyweight || value1.isNotBlank() || value2.isNotBlank()
+                onClick = { onConfirm(value1, bodyweight) },
+                enabled = canSave
             ) { Text("儲存") }
         },
         dismissButton = {
@@ -1121,74 +1159,14 @@ private fun BodyweightToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-@Composable
-private fun SetEditDialog(
-    set: SetEntity,
-    onDismiss: () -> Unit,
-    onConfirm: (Double?, Int?, Int?, Boolean) -> Unit
-) {
-    var weight by remember {
-        mutableStateOf(if (set.isBodyweight) "" else set.weightKg?.let { formatWeight(it) } ?: "")
-    }
-    var reps by remember { mutableStateOf(set.reps?.toString() ?: "") }
-    var duration by remember { mutableStateOf(set.durationSec?.toString() ?: "") }
-    var bodyweight by remember { mutableStateOf(set.isBodyweight) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("編輯第 ${set.setIndex} 組") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BodyweightToggle(bodyweight) { bodyweight = it }
-                OutlinedTextField(
-                    value = if (bodyweight) "" else weight,
-                    onValueChange = { weight = it },
-                    label = { Text("重量（kg）") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    enabled = !bodyweight
-                )
-                OutlinedTextField(
-                    value = reps,
-                    onValueChange = { reps = it },
-                    label = { Text("次數") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = duration,
-                    onValueChange = { duration = it },
-                    label = { Text("時間（秒）") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(
-                        if (bodyweight) null else weight.trim().takeIf { it.isNotEmpty() }?.toDoubleOrNull(),
-                        reps.trim().takeIf { it.isNotEmpty() }?.toIntOrNull(),
-                        duration.trim().takeIf { it.isNotEmpty() }?.toIntOrNull(),
-                        bodyweight
-                    )
-                }
-            ) { Text("儲存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
-        }
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SessionCopyDatePicker(
     initialEpochDay: Long,
     onDismiss: () -> Unit,
-    onConfirm: (Long) -> Unit
+    onConfirm: (Long, Boolean) -> Unit
 ) {
+    var includeResults by rememberSaveable { mutableStateOf(false) }
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initialEpochDay * 86_400_000L
     )
@@ -1198,7 +1176,7 @@ private fun SessionCopyDatePicker(
             TextButton(
                 onClick = {
                     state.selectedDateMillis?.let { millis ->
-                        onConfirm(millis / 86_400_000L)
+                        onConfirm(millis / 86_400_000L, includeResults)
                     } ?: onDismiss()
                 }
             ) { Text("複製到這天") }
@@ -1207,7 +1185,18 @@ private fun SessionCopyDatePicker(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     ) {
-        DatePicker(state = state)
+        DatePicker(
+            state = state,
+            title = {
+                Row(
+                    Modifier.padding(horizontal = 12.dp).clickable { includeResults = !includeResults },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = includeResults, onCheckedChange = { includeResults = it })
+                    Text(if (includeResults) "完整複製（含成績）" else "只複製課表，勾選可包含成績")
+                }
+            }
+        )
     }
 }
 
@@ -1215,13 +1204,9 @@ private fun SessionCopyDatePicker(
 @Composable
 private fun LogFixedHeader(
     dateText: String,
-    kcalText: String?,
-    restVisible: Boolean,
-    remaining: Int,
-    total: Int,
-    onAddTime: () -> Unit,
-    onSkip: () -> Unit,
-    onStart: () -> Unit
+    action: String?,
+    onTrain: () -> Unit,
+    kcalText: String?
 ) {
     Surface(tonalElevation = 2.dp) {
         Column(
@@ -1230,122 +1215,21 @@ private fun LogFixedHeader(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(dateText, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                kcalText?.let {
-                    Text(
-                        "約 $it",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
+                Column(Modifier.weight(1f)) {
+                    Text(dateText, style = MaterialTheme.typography.titleMedium)
+                    kcalText?.let {
+                        Text("約 $it", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (action != null) {
+                    Button(onClick = onTrain, shape = LedgerControlShape) { Text(action) }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Surface(
-                color = if (restVisible) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                },
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    if (restVisible) {
-                        // 倒數中：圓形進度，直徑約螢幕寬 1/3
-                        val circleSize = LocalConfiguration.current.screenWidthDp.dp / 3f
-                        Column(
-                            Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                if (remaining > 0) "休息中" else "休息結束",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Box(
-                                Modifier.size(circleSize),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    progress = {
-                                        if (total > 0) {
-                                            (remaining.toFloat() / total).coerceIn(0f, 1f)
-                                        } else {
-                                            0f
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                    strokeWidth = 10.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f)
-                                )
-                                Text(
-                                    formatClock(remaining.toLong()),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Row {
-                                TextButton(
-                                    onClick = onAddTime,
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                ) { Text("+15 秒") }
-                                TextButton(
-                                    onClick = onSkip,
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                ) {
-                                    Text(if (remaining > 0) "跳過" else "關閉")
-                                }
-                            }
-                        }
-                    } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "組間休息",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                formatClock(remaining.toLong()),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Button(
-                            onClick = onStart,
-                            shape = LedgerControlShape,
-                            border = BorderStroke(1.5.dp, LedgerInk),
-                            elevation = ButtonDefaults.buttonElevation(hoveredElevation = LedgerShadowSize)
-                        ) { Text("開始 60 秒") }
-                    }
-                    }
-                }
-            }
+            RestTimerCard()
         }
     }
 }
-
-private fun formatClock(seconds: Long): String {
-    val value = seconds.coerceAtLeast(0)
-    val hours = value / 3600
-    val minutes = (value % 3600) / 60
-    val secs = value % 60
-    return if (hours > 0) {
-        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, secs)
-    } else {
-        String.format(Locale.US, "%d:%02d", minutes, secs)
-    }
-}
-
 
 @Composable
 private fun SaveSessionAsMenuDialog(

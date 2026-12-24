@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +50,7 @@ import com.komugi.workout.data.SessionSummary
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerStampShape
+import com.komugi.workout.ui.components.MajorMuscleGroup
 import com.komugi.workout.ui.theme.LocalAccentColor
 import com.komugi.workout.ui.theme.LedgerDisplayFont
 import com.komugi.workout.ui.theme.LedgerInk
@@ -89,21 +91,16 @@ private fun isWeekend(date: LocalDate): Boolean = date.dayOfWeek.value >= 6
 
 private fun monthZh(month: Int): String = "${month}月"
 
-private data class DayStamp(val label: String, val colorIndex: Int, val hasNote: Boolean)
-
-private fun shortName(name: String, max: Int): String {
-    val clean = name.trim().replace(Regex("\\s+"), " ")
-    return if (clean.length <= max) clean else clean.take(max)
-}
-
 /**
  * 課程帳本風月曆：月份標題（Barlow Condensed）、今天按鈕、週末／國定假日紅字、
- * 逐日格線、紀錄色章與圖例；保留左右滑動換月與點擊選日。
+ * 逐日格線、訓練日的肌群色點與圖例；保留左右滑動換月與點擊選日。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MonthCalendar(
     selectedEpochDay: Long,
     summaries: List<SessionSummary>,
+    musclesByDay: Map<Long, List<MajorMuscleGroup>>,
     holidays: Holidays,
     onSelect: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -129,17 +126,11 @@ fun MonthCalendar(
         if (target.toString() != monthKey) monthKey = target.toString()
     }
 
-    val stampsByDay = remember(summaries) {
-        summaries.groupBy { it.session.dateEpochDay }.mapValues { (_, list) ->
-            list.map { summary ->
-                val key = summary.session.menuName?.takeIf { it.isNotBlank() } ?: "自由訓練"
-                DayStamp(
-                    label = shortName(key, 4),
-                    colorIndex = calendarColorIndex(key),
-                    hasNote = summary.session.note?.isNotBlank() == true
-                )
-            }
-        }
+    val noteDays = remember(summaries) {
+        summaries
+            .filter { it.session.note?.isNotBlank() == true }
+            .map { it.session.dateEpochDay }
+            .toSet()
     }
 
     val swipeThreshold = with(LocalDensity.current) { 48.dp.toPx() }
@@ -285,14 +276,19 @@ fun MonthCalendar(
                         val date = start.plusDays((w * 7 + d).toLong())
                         val inMonth = date.monthValue == month.monthValue && date.year == month.year
                         val holidayNames = if (inMonth) holidays.names(date) else emptyList()
-                        val stamps = if (inMonth) stampsByDay[date.toEpochDay()].orEmpty() else emptyList()
+                        val muscles = if (inMonth) {
+                            musclesByDay[date.toEpochDay()].orEmpty()
+                        } else {
+                            emptyList()
+                        }
                         CalendarDayCell(
                             date = date,
                             inMonth = inMonth,
                             isToday = date == today,
                             isSelected = date == selectedDate,
                             holidayNames = holidayNames,
-                            stamps = stamps,
+                            muscles = muscles,
+                            hasNote = inMonth && date.toEpochDay() in noteDays,
                             dark = dark,
                             ink = ink,
                             textDim = textDim,
@@ -312,22 +308,17 @@ fun MonthCalendar(
         }
 
         // ── 圖例 ───────────────────────────────────────────────────────────
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             CalendarLegendItem(accent, "今天", textDim)
-            CalendarLegendItem(ink, "訓練紀錄", textDim)
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = "紅字＝週末／國定假日",
-                style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.3.sp),
-                color = danger,
-                maxLines = 1
-            )
+            MajorMuscleGroup.entries.forEach { group ->
+                CalendarLegendItem(group.color, group.label, textDim)
+            }
         }
     }
 }
@@ -385,7 +376,8 @@ private fun CalendarDayCell(
     isToday: Boolean,
     isSelected: Boolean,
     holidayNames: List<String>,
-    stamps: List<DayStamp>,
+    muscles: List<MajorMuscleGroup>,
+    hasNote: Boolean,
     dark: Boolean,
     ink: Color,
     textDim: Color,
@@ -442,7 +434,7 @@ private fun CalendarDayCell(
                         maxLines = 1
                     )
                 }
-                if (inMonth && stamps.any { it.hasNote }) {
+                if (hasNote) {
                     Box(
                         Modifier
                             .size(5.dp)
@@ -467,62 +459,23 @@ private fun CalendarDayCell(
                         modifier = Modifier.padding(top = 0.5.dp)
                     )
                 }
-                if (stamps.isNotEmpty()) {
-                    // Keep two lines for holidays and one line for the stamp or its count.
-                    val slots = if (holidayNames.isEmpty()) 3 else 1
-                    Spacer(Modifier.height(1.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        val overflow = stamps.size > slots
-                        val shown = if (overflow) slots - 1 else stamps.size
-                        stamps.take(shown).forEach { stamp ->
-                            CalendarStampChip(stamp, dark)
-                        }
-                        if (overflow) {
-                            Text(
-                                text = "+${stamps.size - shown}",
-                                style = TextStyle(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 8.sp,
-                                    lineHeight = 10.sp,
-                                    letterSpacing = 0.2.sp
-                                ),
-                                color = textDim,
-                                maxLines = 1,
-                                modifier = Modifier.padding(start = 1.dp)
+                if (muscles.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        muscles.forEach { muscle ->
+                            Box(
+                                Modifier
+                                    .size(5.5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(muscle.color)
                             )
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun CalendarStampChip(stamp: DayStamp, dark: Boolean) {
-    val base = calendarColor(stamp.colorIndex)
-    val bg = if (dark) lerp(base, Color.White, 0.14f) else base
-    val fg = calendarOnColor(base)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(11.dp)
-            .clip(LedgerStampShape)
-            .background(bg),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Text(
-            text = stamp.label,
-            style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontSize = 8.5.sp,
-                lineHeight = 10.sp,
-                letterSpacing = 0.1.sp
-            ),
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-            modifier = Modifier.padding(horizontal = 2.5.dp)
-        )
     }
 }

@@ -2,6 +2,7 @@ package com.komugi.workout.ui.menu
 
 import com.komugi.workout.data.ExerciseEntity
 import com.komugi.workout.data.MenuExerciseRow
+import com.komugi.workout.data.withExercise
 
 /**
  * 可調重訓計畫的 A/B 天切換邏輯。
@@ -99,13 +100,11 @@ object PlanFlex {
         return templateRows.map { row ->
             val preset = dayBDefaults[row.slotKey] ?: return@map row
             val exercise = byName(preset.exerciseName) ?: return@map row
-            row.copy(
-                exerciseId = exercise.id,
-                name = exercise.name,
-                equipment = preset.equipment,
-                parts = exercise.parts,
-                videoUrl = exercise.videoUrl,
-                guideId = exercise.guideId,
+            row.withExercise(exercise, preset.equipment).copy(
+                targetReps = when (row.slotKey) {
+                    SLOT_1, SLOT_2A -> "12/邊"
+                    else -> row.targetReps
+                },
                 role = preset.role,
                 laterality = preset.laterality,
                 pattern = preset.pattern

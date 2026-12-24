@@ -71,7 +71,7 @@ fun AppRoot(
 
     val tabs = listOf(
         Tab("menus", "菜單", Icons.AutoMirrored.Filled.List),
-        Tab("logs", "紀錄", Icons.Filled.DateRange),
+        Tab("logs", "月曆", Icons.Filled.DateRange),
         Tab("body", "身體", Icons.Filled.Person),
         Tab("guides", "資料", Icons.Filled.Info),
         Tab("settings", "選項", Icons.Filled.Settings)
@@ -143,7 +143,22 @@ fun AppRoot(
             composable("menus") {
                 MenuListScreen(
                     repository = repository,
-                    onOpenMenu = { navController.navigate("menu/$it") }
+                    onOpenMenu = { navController.navigate("menu/$it") },
+                    onResumeSession = { navController.navigate("log/$it") },
+                    onCreateMenu = { navController.navigate("menus/create") },
+                    onChooseBookMenu = { navController.navigate("bookplans?load=true") }
+                )
+            }
+            composable("menus/create") {
+                AddExercisesScreen(
+                    repository = repository,
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.popBackStack() },
+                    onMenuSaved = { menuId ->
+                        navController.navigate("menu/$menuId") {
+                            popUpTo("menus")
+                        }
+                    }
                 )
             }
             composable(
@@ -240,12 +255,27 @@ fun AppRoot(
                     onOpenMuscles = { navController.navigate("muscles") }
                 )
             }
-            composable("bookplans") {
+            composable(
+                route = "bookplans?load={load}",
+                arguments = listOf(navArgument("load") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                })
+            ) { entry ->
+                val choosingToLoad = entry.arguments?.getBoolean("load") == true
                 BookPlansScreen(
                     repository = repository,
                     onBack = { navController.popBackStack() },
-                    onOpenReferenceMenu = { navController.navigate("ref/$it") },
-                    onOpenTemplateMenu = { navController.navigate("menu/$it") }
+                    choosingToLoad = choosingToLoad,
+                    onOpenMenu = { menuId, isTemplate ->
+                        when {
+                            choosingToLoad -> navController.navigate("menu/$menuId") {
+                                popUpTo("menus")
+                            }
+                            isTemplate -> navController.navigate("menu/$menuId")
+                            else -> navController.navigate("ref/$menuId")
+                        }
+                    }
                 )
             }
             composable("guideslist") {
@@ -275,6 +305,8 @@ fun AppRoot(
                 arguments = listOf(navArgument("exerciseId") { type = NavType.LongType })
             ) { entry ->
                 ExerciseLibraryDetailScreen(
+                    onHistory = { navController.navigate("exercise/$it") },
+                    onSession = { navController.navigate("log/$it") },
                     repository = repository,
                     exerciseId = entry.arguments?.getLong("exerciseId") ?: 0L,
                     onBack = { navController.popBackStack() },

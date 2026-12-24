@@ -18,7 +18,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MenuExerciseEntity::class,
         AppMetaEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -190,6 +190,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `loadCount` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `rightCount` INTEGER")
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `steps` INTEGER")
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `meters` REAL")
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `resistance` TEXT")
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `holdSec` INTEGER")
+                db.execSQL("ALTER TABLE `exercises` ADD COLUMN `favorite` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `exercises` ADD COLUMN `defaultRestSec` INTEGER")
+                db.execSQL("ALTER TABLE `exercises` ADD COLUMN `personalNote` TEXT")
+                db.execSQL("ALTER TABLE `exercises` ADD COLUMN `aliases` TEXT")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -209,7 +224,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_9_10,
                         MIGRATION_10_11,
                         MIGRATION_11_12,
-                        MIGRATION_12_13
+                        MIGRATION_12_13,
+                        MIGRATION_13_14
                     )
                     .build()
                     .also { INSTANCE = it }

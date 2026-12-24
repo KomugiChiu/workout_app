@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import com.komugi.workout.data.WorkoutRepository
 import com.komugi.workout.ui.components.LedgerCard
 import com.komugi.workout.ui.components.LedgerControlShape
 import com.komugi.workout.ui.components.LedgerShadowSize
+import com.komugi.workout.ui.components.MuscleSets28Card
 import com.komugi.workout.ui.theme.komugiTopAppBarColors
 import com.komugi.workout.util.formatEpochDay
 import com.komugi.workout.util.formatWeight
@@ -78,11 +80,13 @@ private enum class BodyMetricType(val label: String) {
 @Composable
 fun BodyMetricsScreen(repository: WorkoutRepository) {
     val metrics by repository.observeBodyMetrics().collectAsState(initial = emptyList())
+    val trainingParts by repository.observeTrainingParts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<BodyMetricEntity?>(null) }
     var deleting by remember { mutableStateOf<BodyMetricEntity?>(null) }
     var chartType by remember { mutableStateOf(BodyMetricType.WEIGHT) }
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -124,40 +128,62 @@ fun BodyMetricsScreen(repository: WorkoutRepository) {
                     onTypeChange = { chartType = it }
                 )
             }
+            item { MuscleSets28Card(trainingParts) }
             item {
-                Text(
-                    "歷史紀錄",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { historyExpanded = !historyExpanded }
+                        .padding(top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "歷史紀錄",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${metrics.size} 筆",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (historyExpanded) "收起" else "展開",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
-            if (metrics.isEmpty()) {
-                item {
-                    LedgerCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text("還沒有身體數據", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "按右下「新增紀錄」開始記錄體重與體脂肪。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            if (historyExpanded) {
+                if (metrics.isEmpty()) {
+                    item {
+                        LedgerCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("還沒有身體數據", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "按右下「新增紀錄」開始記錄體重與體脂肪。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                items(
-                    metrics.sortedByDescending { it.dateEpochDay },
-                    key = { it.id }
-                ) { metric ->
-                    BodyMetricRow(
-                        metric = metric,
-                        onEdit = {
-                            editing = metric
-                            showDialog = true
-                        },
-                        onDelete = { deleting = metric }
-                    )
+                } else {
+                    items(
+                        metrics.sortedByDescending { it.dateEpochDay },
+                        key = { it.id }
+                    ) { metric ->
+                        BodyMetricRow(
+                            metric = metric,
+                            onEdit = {
+                                editing = metric
+                                showDialog = true
+                            },
+                            onDelete = { deleting = metric }
+                        )
+                    }
                 }
             }
         }
